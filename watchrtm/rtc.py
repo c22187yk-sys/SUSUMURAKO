@@ -45,7 +45,10 @@ class WatchDataInputRTC(Component):
         return RTC.RTC_OK
 
     def onExecute(self, _ec_id):
-        self.write(self.watch_data, self.store.take())
+        envelope = self.store.take()
+        self.write(self.watch_data, envelope)
+        if envelope["samples"]:
+            LOG.debug("WatchDataInputRTC watchData write: samples=%d", len(envelope["samples"]))
         return RTC.RTC_OK
 
 
@@ -71,10 +74,15 @@ class WatchDataAnalyzerRTC(Component):
                 break
             try:
                 envelope = json.loads(self.watch_data.read().data)
-                for sample in sorted(envelope["samples"], key=lambda value: value["t"]):
+                samples = sorted(envelope["samples"], key=lambda value: value["t"])
+                if samples:
+                    LOG.debug("WatchDataAnalyzerRTC watchData received: samples=%d", len(samples))
+                for sample in samples:
                     for command in self.analyzer.process(sample, now):
                         output = self.alarm if command["target"] == "alarm" else self.switchbot
                         self.write(output, command)
+                        LOG.debug("WatchDataAnalyzerRTC command: target=%s action=%s id=%s",
+                                  command["target"], command["action"], command["id"])
             except (ValueError, TypeError, KeyError):
                 LOG.warning("Invalid watchData message")
         return RTC.RTC_OK

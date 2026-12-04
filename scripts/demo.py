@@ -35,12 +35,14 @@ def run(socket):
     now = time.time()
     push(socket, [sample("sleep", now - 3600, start=now - 8.25 * 3600, stage=3)])
     for row in [motion(0), motion(.9)] + [sample("heart", bpm=bpm) for bpm in (79, 80, 78, 52, 51)]:
+        row["t"] = time.time()
         push(socket, [row])
         time.sleep(.08)
     time.sleep(1.8)
     push(socket, [motion(0)])
     time.sleep(.08)
     push(socket, [motion(-.9)])
+    time.sleep(.08)
     push(socket, [motion(0, vertical=.9)])
 
 
