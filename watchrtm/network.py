@@ -62,6 +62,8 @@ def ingest_server(settings, store, token):
                     continue
                 batch, samples = body
                 count = store.append(samples, now)
+                LOG.debug("WebSocket batch %s: received=%d saved=%d duplicates=%d",
+                          batch, len(samples), count, len(samples) - count)
                 socket.send(dumps({"v": 1, "ack": batch, "stored": count,
                                    "watch_alarm_supported": settings.output.watch_alarm and not settings.output.dry_run}))
         except ConnectionClosed:

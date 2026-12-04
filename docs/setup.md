@@ -143,6 +143,8 @@ py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver
 py -3.12 scripts/demo.py --open-browser
 ```
 
+手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と `watchData` への書き込み件数が、解析側では `watchData` の受信件数と生成した機器コマンドが表示されます。
+
 終了するときは、送信を止めてから起動した各端末で Ctrl+C を押します。
 
 ## 検証
