@@ -111,7 +111,22 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | RTCの機器コマンド | `v`、`id`、`target`、`action`、`t`、`sample_id` を含むJSON。アクションは `open`、`close`、`bright`、`dim`、`ring` |
 | PC → SPP | `ALARM <uuid>\n` を送信し `OK <uuid>\r\n` を待機 |
 
+### 解析RTCだけを起動する
+
+ネームサーバーを起動し、リポジトリのルートで次を実行します。`py -3.12` はOpenRTM-aist Python版を読み込める環境に合わせて指定してください。
+
+```powershell
+py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+`--config` で指定したJSONの `rules` を使います。省略時は既定の解析ルールを使います。`config.demo.json` では照明のジェスチャー判定が有効です。
+
+RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAnalyzerRTC0` を配置します。送信側RTCを `watchData` 入力に、受信側RTCを `switchbotCommand` または `alarmCommand` 出力に接続し、解析RTCを活性化します。接続設定とJSON形式は上の仕様を使います。終了は起動した端末の Ctrl+C です。
+
+この入口が生成するRTCは解析RTCの1つです。確認時は、同じ名前サービスに同名の解析RTCが登録されないよう、先に一括ホストを停止してください。
+
 ## 検証
+
 
 `python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件も確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
 
