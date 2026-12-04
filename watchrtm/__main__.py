@@ -46,7 +46,7 @@ def run(settings, args):
             demo = lambda: alarm.submit(watch_alarm_demo(settings.rules))
         resources.enter_context(dashboard_server(settings, store, alarm_demo=demo))
         manager = resources.enter_context(running_manager(args.rtm_config))
-        build(manager, store, settings.rules, switchbot, alarm, args.manual)
+        build(manager, store, settings, switchbot, alarm, args.manual)
         if args.open_dashboard and settings.dashboard_port:
             url = f"http://127.0.0.1:{settings.dashboard_port}/"
             if not webbrowser.open(url):

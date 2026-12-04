@@ -16,7 +16,7 @@ def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="WatchRTM JSON config for WebSocket, dashboard and SQLite")
     parser.add_argument("--rtm-config", required=True, help="OpenRTM rtc.conf for the naming service and ORB")
-    parser.add_argument("--verbose", action="store_true", help="Log WebSocket batches and watchData writes")
+    parser.add_argument("--verbose", action="store_true", help="Log WebSocket batches and port writes")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     if args.verbose:

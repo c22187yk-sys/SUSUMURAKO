@@ -24,12 +24,12 @@ PC   OpenRTM-aist 2.1  ┌→ Send               → SwitchBot API → Hub / Cur
 
 | RTC | 論文の役割 | データポート |
 | --- | --- | --- |
-| `WatchDataInputRTC` | WebSocketから取得したデータの最新値を保持し、型別にSQLiteへ記録 | `watchData` 出力 |
-| `WatchDataAnalyzerRTC` | 50 Hzの周期実行コンテキストで新規サンプルを読み、条件成立時にコマンドを発行 | `watchData` 入力、`switchbotCommand` と `alarmCommand` 出力 |
-| `Send` | SwitchBot API v1.1への署名付き命令に変換 | `command` 入力 |
-| `ExternalAlarmRTC` | Bluetooth SPPでArduino Nanoに送信し、応答を確認 | `command` 入力 |
+| `WatchDataInputRTC` | WebSocketから取得したデータの最新値を保持し、型別にSQLiteへ記録 | `acceleration`、`lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate`、`sleep` 出力 |
+| `WatchDataAnalyzerRTC` | 50 Hzの周期実行コンテキストで新規サンプルを読み、条件成立時にコマンドを発行 | `lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate` 入力、`curtainCommand`、`lightCommand`、`alarmCommand` 出力 |
+| `Send` | SwitchBot API v1.1への署名付き命令に変換 | `curtainCommand`、`lightCommand` 入力 |
+| `ExternalAlarmRTC` | Bluetooth SPPでArduino Nanoに送信し、応答を確認 | `alarmCommand` 入力 |
 
-全ポートは `RTC::TimedString` です。PCのダッシュボードと同じデータはローカルの `GET /api/v1/status` から取得できます。睡眠ステージの重複区間を結合して直近24時間の睡眠を計算し、目標に届いた日は登録済みの集中作業を、届かなかった日は軽作業を先に表示します。
+各ポートはOpenRTMの標準データ型で、同じ名前・同じ型のポート同士を接続します（型は下の接続仕様を参照）。PCのダッシュボードと同じデータはローカルの `GET /api/v1/status` から取得できます。睡眠ステージの重複区間を結合して直近24時間の睡眠を計算し、目標に届いた日は登録済みの集中作業を、届かなかった日は軽作業を先に表示します。
 
 ## 実機のセットアップ
 
@@ -107,9 +107,25 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | --- | --- |
 | iPhone → `WS /watch` | テキストJSON `{"v":1,"id":"<batch UUID>","samples":[...]}`。LANでは `Authorization: Bearer <token>`。1～96件。SQLiteコミット後 `{"v":1,"ack":"<batch UUID>","stored":件数}` を返信 |
 | 共通サンプル | `id` UUID、`kind`、`t` Unix時刻（秒）。`motion` は `ax`、`ay`、`az`、`lateral`、`vertical`（g）、`yaw`（°）、`frame`（`magnetic` / `relative`）。`heart` は `bpm`。`sleep` は `start`（秒）、`stage`（HealthKit値）、`t`（終了時刻） |
-| `watchData` | `{"v":1,"latest":{"motion":{...},"heart":{...},"sleep":{...}},"samples":[...]}`。`latest` は型ごとの最新値、`samples` は当該周期の新規受信分 |
-| RTCの機器コマンド | `v`、`id`、`target`、`action`、`t`、`sample_id` を含むJSON。アクションは `open`、`close`、`bright`、`dim`、`ring` |
 | PC → SPP | `ALARM <uuid>\n` を送信し `OK <uuid>\r\n` を待機 |
+
+#### RTCのデータポート
+
+入力RTCは新しく受信したサンプルだけを、計測時刻順に書き込みます。`tm` は計測時刻（睡眠は終了時刻）です。1つの `motion` サンプルは4つのポートに同じ `tm` で書き込まれ、解析RTCは `lateralAcceleration`・`verticalAcceleration`・`heading` を `tm` で突き合わせて1サンプルに戻します。この3ポートはすべて接続してください。
+
+| ポート | 型 | 内容 |
+| --- | --- | --- |
+| `acceleration` | `RTC::TimedAcceleration3D` | 重力を除いた加速度 `ax`、`ay`、`az`（m/s²、Watch本体の座標系） |
+| `lateralAcceleration` | `RTC::TimedDouble` | 水平方向の加速度（m/s²）。Watchのx軸を水平面に投影した成分 |
+| `verticalAcceleration` | `RTC::TimedDouble` | 上下方向の加速度（m/s²、上向きが正） |
+| `heading` | `RTC::TimedDouble` | 方位（°、0以上360未満）。基準はサンプルの `frame`（磁北または計測開始時） |
+| `heartRate` | `RTC::TimedDouble` | 心拍数（bpm） |
+| `sleep` | `RTC::TimedDoubleSeq` | `[開始時刻, 終了時刻, ステージ]`。時刻はUnix秒、ステージはHealthKitの値 |
+| `curtainCommand` | `RTC::TimedBoolean` | `true` で全開、`false` で全閉 |
+| `lightCommand` | `RTC::TimedDouble` | 照明の明るさ（%、1～100）。解析RTCは設定の `output.bright_percent` と `output.dim_percent` を出力 |
+| `alarmCommand` | `RTC::TimedBoolean` | `true` で鳴動。`false` は無視 |
+
+コマンドポートの `tm` は判定時刻です。出力RTCは `tm` から8秒を過ぎた命令を `expired` として実行しません。`tm` が0の場合は受信時刻を使います。Watchのジェスチャー判定は従来どおりg単位の閾値で行い、解析RTCがm/s²からgに戻して比較します。
 
 ### 解析RTCだけを起動する
 
@@ -119,9 +135,9 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
-`--config` で指定したJSONの `rules` を使います。省略時は既定の解析ルールを使います。`config.demo.json` では照明のジェスチャー判定が有効です。
+`--config` で指定したJSONの `rules` と、照明の明るさ `output.bright_percent`・`output.dim_percent` を使います。省略時は既定値を使います。`config.demo.json` では照明のジェスチャー判定が有効です。
 
-RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAnalyzerRTC0` を配置します。送信側RTCを `watchData` 入力に、受信側RTCを `switchbotCommand` または `alarmCommand` 出力に接続し、解析RTCを活性化します。接続設定とJSON形式は上の仕様を使います。終了は起動した端末の Ctrl+C です。
+RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAnalyzerRTC0` を配置します。送信側RTCを `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 入力に、受信側RTCを `curtainCommand`・`lightCommand`・`alarmCommand` 出力に接続し、解析RTCを活性化します。接続設定とデータ型は上の仕様を使います。終了は起動した端末の Ctrl+C です。
 
 この入口が生成するRTCは解析RTCの1つです。確認時は、同じ名前サービスに同名の解析RTCが登録されないよう、先に一括ホストを停止してください。
 
@@ -133,9 +149,9 @@ RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAn
 py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
-入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。受信したサンプルはSQLiteに保存され、ダッシュボードと `watchData` ポートに反映されます。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` に開き、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
+入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。受信したサンプルはSQLiteに保存され、ダッシュボードと各出力ポートに反映されます。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` に開き、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
 
-1. 別の端末で上記の解析RTCを起動します。RTSystemEditorで `WatchDataInputRTC0.watchData` 出力を `WatchDataAnalyzerRTC0.watchData` 入力に `corba_cdr`・`push`・`flush` で接続します。
+1. 別の端末で上記の解析RTCを起動します。RTSystemEditorで `WatchDataInputRTC0` の `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 出力を、`WatchDataAnalyzerRTC0` の同名の入力に `corba_cdr`・`push`・`flush` で接続します。
 2. 模擬出力まで確認する場合は、[出力RTC](standalone-output.md) も起動して接続します。デモでは入力・解析・出力の各RTCに同じ `config.demo.json` を指定します。これで出力RTCの模擬実行結果も入力RTC側のダッシュボードに表示されます。出力RTC、解析RTC、入力RTCの順に活性化します。
 3. iPhoneから計測値を送るか、模擬出力の構成で以下を別の端末から実行します。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
 
@@ -143,7 +159,7 @@ py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver
 py -3.12 scripts/demo.py --open-browser
 ```
 
-手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と `watchData` への書き込み件数が、解析側では `watchData` の受信件数と生成した機器コマンドが表示されます。
+手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と出力ポートへの書き込み件数が、解析側では受信したサンプル数と生成した機器コマンドが表示されます。
 
 終了するときは、送信を止めてから起動した各端末で Ctrl+C を押します。
 

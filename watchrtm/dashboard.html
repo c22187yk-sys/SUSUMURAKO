@@ -118,7 +118,7 @@ function render(data) {
   rows.replaceChildren();
   for (const action of data.actions) {
     const row = rows.insertRow();
-    for (const text of [clock(action.result_t), labels[action.target], labels[action.action] + (action.test ? '（テスト）' : ''), labels[action.status]]) {
+    for (const text of [clock(action.result_t), labels[action.target], (action.action === 'brightness' ? `明るさ ${action.value}%` : labels[action.action]) + (action.test ? '（テスト）' : ''), labels[action.status]]) {
       row.insertCell().textContent = text;
     }
     row.lastChild.title = action.detail;

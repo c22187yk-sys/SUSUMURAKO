@@ -15,8 +15,11 @@ py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nam
 
 | 解析RTCの出力 | 接続先 |
 | --- | --- |
-| `WatchDataAnalyzerRTC0.switchbotCommand` | `Send0.command` |
-| `WatchDataAnalyzerRTC0.alarmCommand` | `ExternalAlarmRTC0.command` |
+| `WatchDataAnalyzerRTC0.curtainCommand`（`TimedBoolean`） | `Send0.curtainCommand` |
+| `WatchDataAnalyzerRTC0.lightCommand`（`TimedDouble`） | `Send0.lightCommand` |
+| `WatchDataAnalyzerRTC0.alarmCommand`（`TimedBoolean`） | `ExternalAlarmRTC0.alarmCommand` |
+
+出力RTCは標準データ型で命令を受けるため、解析RTC以外の同じ型の出力ポートからも接続できます。各ポートの意味は [接続仕様](setup.md#rtcのデータポート) を参照してください。
 
 接続は `corba_cdr`・`push`・`flush` を選び、出力RTC、解析RTC、入力側の順に活性化します。模擬出力では、入力側から条件を満たすサンプルを送ると、出力RTCの端末に `simulated` が表示されます。検証後は送信を止め、各端末で Ctrl+C を押します。
 

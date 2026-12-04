@@ -27,8 +27,7 @@ class Analyzer:
 
     def command(self, target, action, sample, now):
         self.last_command[target] = now
-        return {"v": 1, "id": str(uuid4()), "target": target, "action": action,
-                "t": now, "sample_id": sample["id"]}
+        return {"v": 1, "id": str(uuid4()), "target": target, "action": action, "t": now}
 
     def motion(self, sample, now, gap):
         if gap > self.rules.motion_max_age_s:

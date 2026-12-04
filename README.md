@@ -2,7 +2,7 @@
 
 RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送り、OpenRTM-aistのRTCで処理します。腕のジェスチャーからカーテンを開閉し、照明を調光します。心拍低下の条件を満たすと、Arduino Nanoの外部アラームまたはApple Watchの通知に出力します。PCのダッシュボードでは計測値、睡眠時間に応じた作業の優先度、機器コマンドの履歴を確認できます。
 
-WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhoneへ転送します。iPhoneはWebSocketでPCへ中継します。PC上のRTCを差し替えたり追加したりできるよう、データと機器コマンドを `RTC::TimedString` のJSONとして扱います。
+WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhoneへ転送します。iPhoneはWebSocketでPCへ中継します。PC上のRTCを差し替えたり追加したりできるよう、計測値と機器コマンドは情報ごとに分けたOpenRTMの標準データ型（`TimedDouble`、`TimedBoolean` など）のポートで受け渡します。
 
 ## 開発環境と使用機器
 
@@ -21,12 +21,12 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 
 | RTC | 役割 |
 | --- | --- |
-| `WatchDataInputRTC` | WebSocket経由で取り込んだ計測値を記録し、`watchData` 出力に渡す |
-| `WatchDataAnalyzerRTC` | 50 Hzの周期実行で新規サンプルを評価し、ジェスチャーや心拍低下に応じたコマンドを出力する |
+| `WatchDataInputRTC` | WebSocket経由で取り込んだ計測値を記録し、加速度・方位・心拍数・睡眠を個別の出力ポートに渡す |
+| `WatchDataAnalyzerRTC` | 50 Hzの周期実行で新規サンプルを評価し、ジェスチャーや心拍低下に応じてカーテン・照明・アラームの各コマンドを出力する |
 | `Send` | SwitchBotの開閉・調光コマンドを処理する。Curtain 3のBLE制御はHub不要 |
 | `ExternalAlarmRTC` | Arduino NanoへBluetooth SPPで通知するか、iPhone経由でWatchの通知を要求する |
 
-[RTCの接続とメッセージ形式](docs/setup.md#openrtp--rtsystemeditorと接続仕様) · [RTC実装](watchrtm/rtc.py)
+[RTCのポートと接続](docs/setup.md#openrtp--rtsystemeditorと接続仕様) · [RTC実装](watchrtm/rtc.py)
 
 ## Windowsでデモを動かす
 
