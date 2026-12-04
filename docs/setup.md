@@ -125,6 +125,38 @@ RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAn
 
 この入口が生成するRTCは解析RTCの1つです。確認時は、同じ名前サービスに同名の解析RTCが登録されないよう、先に一括ホストを停止してください。
 
+### 入力RTCだけを起動する
+
+一括ホストを停止し、ネームサーバーを `127.0.0.1:2809` で起動します。リポジトリのルートで次を実行します。
+
+```powershell
+py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+入力RTCとWebSocket受信サーバーが同じプロセスで動作し、受信したサンプルをSQLiteに保存して `watchData` ポートに流します。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。ダッシュボードと機器出力を使う場合は、別途その機能を備えたプロセスを用意します。
+
+1. 別の端末で上記の解析RTCを起動します。RTSystemEditorで `WatchDataInputRTC0.watchData` 出力を `WatchDataAnalyzerRTC0.watchData` 入力に `corba_cdr`・`push`・`flush` で接続します。
+2. 解析結果を確認する場合は、`WatchDataAnalyzerRTC0.switchbotCommand` を `RTC::TimedString` の受信ポートに接続します。受信側、解析RTC、入力RTCの順に活性化します。
+3. iPhoneから計測値を送るか、ループバックで試す場合は以下を別の端末で実行します。初期ルールでは解析RTCから `target: curtain`、`action: open` が出力されます。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
+
+```powershell
+@'
+import os
+import time
+from scripts.demo import motion, push
+from websockets.sync.client import connect
+
+token = os.environ.get("WATCHRTM_TOKEN")
+headers = {"Authorization": f"Bearer {token}"} if token else None
+with connect("ws://127.0.0.1:8765/watch", additional_headers=headers) as client:
+    now = time.time() - 0.1
+    samples = [dict(motion(0), t=now), dict(motion(0.9), t=now + 0.01)]
+    print(f"Saved {push(client, samples)} samples")
+'@ | py -3.12 -
+```
+
+終了するときは、送信を止めてから起動した各端末で Ctrl+C を押します。
+
 ## 検証
 
 
