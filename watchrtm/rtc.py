@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import json
 import logging
 import time
@@ -107,6 +108,24 @@ class Send(DeviceOutputRTC):
 
 class ExternalAlarmRTC(DeviceOutputRTC):
     actions = {"alarm": ("ring",)}
+
+
+@contextmanager
+def running_manager(rtm_config):
+    options = ["watchrtm", "-o", f"exec_cxt.periodic.rate:{PERIOD_HZ:g}", "-o", "logger.enable:NO",
+               "-o", "manager.shutdown_auto:NO", "-o", "manager.corba_servant:NO"]
+    if rtm_config:
+        options.extend(["-f", rtm_config])
+    else:
+        options.extend(["-o", "naming.enable:NO", "-o", "corba.endpoints:127.0.0.1:0"])
+    manager = OpenRTM_aist.Manager.init(options)
+    try:
+        if not manager.activateManager():
+            raise RuntimeError("Failed to activate the OpenRTM manager")
+        manager.runManager(True)
+        yield manager
+    finally:
+        manager.shutdown()
 
 
 def register(manager, component, dependency):

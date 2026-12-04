@@ -5,11 +5,9 @@ import os
 import time
 import webbrowser
 
-import OpenRTM_aist
-
 from .devices import DeviceWorker, SerialAlarm, SwitchBot
 from .network import dashboard_server, ingest_server
-from .rtc import build
+from .rtc import build, running_manager
 from .rules import watch_alarm_demo
 from .settings import Settings
 from .store import Store
@@ -47,17 +45,7 @@ def run(settings, args):
         if settings.output.watch_alarm and not settings.output.dry_run:
             demo = lambda: alarm.submit(watch_alarm_demo(settings.rules))
         resources.enter_context(dashboard_server(settings, store, alarm_demo=demo))
-        options = ["watchrtm", "-o", "exec_cxt.periodic.rate:50", "-o", "logger.enable:NO",
-                   "-o", "manager.shutdown_auto:NO", "-o", "manager.corba_servant:NO"]
-        if args.rtm_config:
-            options.extend(["-f", args.rtm_config])
-        else:
-            options.extend(["-o", "naming.enable:NO", "-o", "corba.endpoints:127.0.0.1:0"])
-        manager = OpenRTM_aist.Manager.init(options)
-        resources.callback(manager.shutdown)
-        if not manager.activateManager():
-            raise RuntimeError("Failed to activate the OpenRTM manager")
-        manager.runManager(True)
+        manager = resources.enter_context(running_manager(args.rtm_config))
         build(manager, store, settings.rules, switchbot, alarm, args.manual)
         if args.open_dashboard and settings.dashboard_port:
             url = f"http://127.0.0.1:{settings.dashboard_port}/"
