@@ -40,6 +40,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 
 - [再現デモと確認項目](docs/demo.md)
 - [実機セットアップ、RTCの接続、通信仕様](docs/setup.md)
+- [出力RTCの単独起動](docs/standalone-output.md)
 - [iPhone・Watch用のXcodeプロジェクト](apple/WatchRTM.xcodeproj/project.pbxproj)
 - [Arduino Nano用スケッチ](arduino/ExternalAlarm/ExternalAlarm.ino)
 - [動作確認に使うテスト](tests/)
