@@ -1,4 +1,4 @@
-"""Run WatchDataInputRTC with its WebSocket receiver."""
+"""Run WatchDataInputRTC with its WebSocket receiver and local dashboard."""
 
 from argparse import ArgumentParser
 from contextlib import ExitStack
@@ -6,7 +6,7 @@ import logging
 import os
 import time
 
-from .network import ingest_server
+from .network import dashboard_server, ingest_server
 from .rtc import WatchDataInputRTC, register, running_manager
 from .settings import Settings
 from .store import Store
@@ -14,7 +14,7 @@ from .store import Store
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--config", help="WatchRTM JSON config for WebSocket reception and SQLite")
+    parser.add_argument("--config", help="WatchRTM JSON config for WebSocket, dashboard and SQLite")
     parser.add_argument("--rtm-config", required=True, help="OpenRTM rtc.conf for the naming service and ORB")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -26,6 +26,7 @@ def main():
             resources.enter_context(ingest_server(settings, store, os.environ.get("WATCHRTM_TOKEN", "")))
             manager = resources.enter_context(running_manager(args.rtm_config))
             rtc = register(manager, WatchDataInputRTC, store)
+            resources.enter_context(dashboard_server(settings, store))
             logging.info("%s ready for manual connection and activation",
                          rtc.get_component_profile().instance_name)
             while True:

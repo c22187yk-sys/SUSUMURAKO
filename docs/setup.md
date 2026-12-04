@@ -133,26 +133,14 @@ RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAn
 py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
-入力RTCとWebSocket受信サーバーが同じプロセスで動作し、受信したサンプルをSQLiteに保存して `watchData` ポートに流します。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。ダッシュボードと機器出力を使う場合は、別途その機能を備えたプロセスを用意します。
+入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。受信したサンプルはSQLiteに保存され、ダッシュボードと `watchData` ポートに反映されます。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` に開き、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
 
 1. 別の端末で上記の解析RTCを起動します。RTSystemEditorで `WatchDataInputRTC0.watchData` 出力を `WatchDataAnalyzerRTC0.watchData` 入力に `corba_cdr`・`push`・`flush` で接続します。
-2. 解析結果を確認する場合は、`WatchDataAnalyzerRTC0.switchbotCommand` を `RTC::TimedString` の受信ポートに接続します。受信側、解析RTC、入力RTCの順に活性化します。
-3. iPhoneから計測値を送るか、ループバックで試す場合は以下を別の端末で実行します。初期ルールでは解析RTCから `target: curtain`、`action: open` が出力されます。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
+2. 模擬出力まで確認する場合は、[出力RTC](standalone-output.md) も起動して接続します。デモでは入力・解析・出力の各RTCに同じ `config.demo.json` を指定します。これで出力RTCの模擬実行結果も入力RTC側のダッシュボードに表示されます。出力RTC、解析RTC、入力RTCの順に活性化します。
+3. iPhoneから計測値を送るか、模擬出力の構成で以下を別の端末から実行します。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
 
 ```powershell
-@'
-import os
-import time
-from scripts.demo import motion, push
-from websockets.sync.client import connect
-
-token = os.environ.get("WATCHRTM_TOKEN")
-headers = {"Authorization": f"Bearer {token}"} if token else None
-with connect("ws://127.0.0.1:8765/watch", additional_headers=headers) as client:
-    now = time.time() - 0.1
-    samples = [dict(motion(0), t=now), dict(motion(0.9), t=now + 0.01)]
-    print(f"Saved {push(client, samples)} samples")
-'@ | py -3.12 -
+py -3.12 scripts/demo.py --open-browser
 ```
 
 終了するときは、送信を止めてから起動した各端末で Ctrl+C を押します。
