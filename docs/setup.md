@@ -25,9 +25,9 @@ PC   OpenRTM-aist 2.1  ┌→ Send               → SwitchBot API → Hub / Cur
 | RTC | 論文の役割 | データポート |
 | --- | --- | --- |
 | `WatchDataInputRTC` | WebSocketから取得したデータの最新値を保持し、型別にSQLiteへ記録 | `acceleration`、`lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate`、`sleep` 出力 |
-| `WatchDataAnalyzerRTC` | 50 Hzの周期実行コンテキストで新規サンプルを読み、条件成立時にコマンドを発行 | `lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate` 入力、`curtainCommand`、`lightCommand`、`alarmCommand` 出力 |
-| `Send` | SwitchBot API v1.1への署名付き命令に変換 | `curtainCommand`、`lightCommand` 入力 |
-| `ExternalAlarmRTC` | Bluetooth SPPでArduino Nanoに送信し、応答を確認 | `alarmCommand` 入力 |
+| `WatchDataAnalyzerRTC` | 50 Hzの周期実行コンテキストで新規サンプルを読み、ジェスチャーと心拍低下を検出 | `lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate` 入力、`lateralGesture`、`verticalGesture`、`heartRateDropDetected` 出力 |
+| `Send` | SwitchBot API v1.1への署名付き命令に変換 | `lateralGesture`、`verticalGesture` 入力 |
+| `ExternalAlarmRTC` | Bluetooth SPPでArduino Nanoに送信し、応答を確認 | `heartRateDropDetected` 入力 |
 
 各ポートはOpenRTMの標準データ型で、同じ名前・同じ型のポート同士を接続します（型は下の接続仕様を参照）。PCのダッシュボードと同じデータはローカルの `GET /api/v1/status` から取得できます。睡眠ステージの重複区間を結合して直近24時間の睡眠を計算し、目標に届いた日は登録済みの集中作業を、届かなかった日は軽作業を先に表示します。
 
@@ -121,9 +121,9 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | `heading` | `RTC::TimedDouble` | 方位（°、0以上360未満）。基準はサンプルの `frame`（磁北または計測開始時） |
 | `heartRate` | `RTC::TimedDouble` | 心拍数（bpm） |
 | `sleep` | `RTC::TimedDoubleSeq` | `[開始時刻, 終了時刻, ステージ]`。時刻はUnix秒、ステージはHealthKitの値 |
-| `curtainCommand` | `RTC::TimedBoolean` | `true` で全開、`false` で全閉 |
-| `lightCommand` | `RTC::TimedDouble` | 照明の明るさ（%、1～100）。解析RTCは設定の `output.bright_percent` と `output.dim_percent` を出力 |
-| `alarmCommand` | `RTC::TimedBoolean` | `true` で鳴動。`false` は無視 |
+| `lateralGesture` | `RTC::TimedShort` | 横振りの方向。正方向は `1`、負方向は `-1` |
+| `verticalGesture` | `RTC::TimedShort` | 上下振りの方向。上方向は `1`、下方向は `-1` |
+| `heartRateDropDetected` | `RTC::TimedBoolean` | 心拍低下の条件成立時に `true` を1回出力 |
 
 コマンドポートの `tm` は判定時刻です。出力RTCは `tm` から8秒を過ぎた命令を `expired` として実行しません。`tm` が0の場合は受信時刻を使います。Watchのジェスチャー判定は従来どおりg単位の閾値で行い、解析RTCがm/s²からgに戻して比較します。
 
@@ -137,7 +137,7 @@ py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameser
 
 `--config` で指定したJSONの `rules` と、照明の明るさ `output.bright_percent`・`output.dim_percent` を使います。省略時は既定値を使います。`config.demo.json` では照明のジェスチャー判定が有効です。
 
-RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAnalyzerRTC0` を配置します。送信側RTCを `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 入力に、受信側RTCを `curtainCommand`・`lightCommand`・`alarmCommand` 出力に接続し、解析RTCを活性化します。接続設定とデータ型は上の仕様を使います。終了は起動した端末の Ctrl+C です。
+RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAnalyzerRTC0` を配置します。送信側RTCを `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 入力に、受信側RTCを `lateralGesture`・`verticalGesture`・`heartRateDropDetected` 出力に接続し、解析RTCを活性化します。接続設定とデータ型は上の仕様を使います。終了は起動した端末の Ctrl+C です。
 
 この入口が生成するRTCは解析RTCの1つです。確認時は、同じ名前サービスに同名の解析RTCが登録されないよう、先に一括ホストを停止してください。
 
@@ -159,7 +159,7 @@ py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver
 py -3.12 scripts/demo.py --open-browser
 ```
 
-手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と出力ポートへの書き込み件数が、解析側では受信したサンプル数と生成した機器コマンドが表示されます。
+手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と出力ポートへの書き込み件数が、解析側では受信したサンプル数と検出結果が表示されます。
 
 終了するときは、送信を止めてから起動した各端末で Ctrl+C を押します。
 

@@ -15,11 +15,13 @@ py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nam
 
 | 解析RTCの出力 | 接続先 |
 | --- | --- |
-| `WatchDataAnalyzerRTC0.curtainCommand`（`TimedBoolean`） | `Send0.curtainCommand` |
-| `WatchDataAnalyzerRTC0.lightCommand`（`TimedDouble`） | `Send0.lightCommand` |
-| `WatchDataAnalyzerRTC0.alarmCommand`（`TimedBoolean`） | `ExternalAlarmRTC0.alarmCommand` |
+| `WatchDataAnalyzerRTC0.lateralGesture`（`TimedShort`） | `Send0.lateralGesture` |
+| `WatchDataAnalyzerRTC0.verticalGesture`（`TimedShort`） | `Send0.verticalGesture` |
+| `WatchDataAnalyzerRTC0.heartRateDropDetected`（`TimedBoolean`） | `ExternalAlarmRTC0.heartRateDropDetected` |
 
 出力RTCは標準データ型で命令を受けるため、解析RTC以外の同じ型の出力ポートからも接続できます。各ポートの意味は [接続仕様](setup.md#rtcのデータポート) を参照してください。
+
+`Send` は横振りの正・負を全開・全閉に、上下振りの正・負を出力側の設定 `output.bright_percent`・`output.dim_percent` に変換します。`ExternalAlarmRTC` は心拍低下の検出を受けて鳴動を指示します。
 
 接続は `corba_cdr`・`push`・`flush` を選び、出力RTC、解析RTC、入力側の順に活性化します。模擬出力では、入力側から条件を満たすサンプルを送ると、出力RTCの端末に `simulated` が表示されます。検証後は送信を止め、各端末で Ctrl+C を押します。
 

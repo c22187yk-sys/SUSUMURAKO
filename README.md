@@ -2,7 +2,7 @@
 
 RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送り、OpenRTM-aistのRTCで処理します。腕のジェスチャーからカーテンを開閉し、照明を調光します。心拍低下の条件を満たすと、Arduino Nanoの外部アラームまたはApple Watchの通知に出力します。PCのダッシュボードでは計測値、睡眠時間に応じた作業の優先度、機器コマンドの履歴を確認できます。
 
-WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhoneへ転送します。iPhoneはWebSocketでPCへ中継します。PC上のRTCを差し替えたり追加したりできるよう、計測値と機器コマンドは情報ごとに分けたOpenRTMの標準データ型（`TimedDouble`、`TimedBoolean` など）のポートで受け渡します。
+WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhoneへ転送します。iPhoneはWebSocketでPCへ中継します。PC上のRTCを差し替えたり追加したりできるよう、計測値と検出結果は情報ごとに分けたOpenRTMの標準データ型（`TimedDouble`、`TimedBoolean` など）のポートで受け渡します。
 
 ## 開発環境と使用機器
 

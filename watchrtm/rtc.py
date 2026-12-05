@@ -21,6 +21,10 @@ def double():
     return RTC.TimedDouble(RTC.Time(0, 0), 0.0)
 
 
+def direction():
+    return RTC.TimedShort(RTC.Time(0, 0), 0)
+
+
 def boolean():
     return RTC.TimedBoolean(RTC.Time(0, 0), False)
 
@@ -90,20 +94,20 @@ class WatchDataInputRTC(Component):
 
 
 class WatchDataAnalyzerRTC(Component):
-    """Run the existing rules on the input ports and publish one standard-type command per device."""
+    """Publish detected gestures and heart-rate drops on standard-type ports."""
 
-    def __init__(self, manager, settings):
+    def __init__(self, manager, rules):
         super().__init__(manager)
-        self.rules = settings.rules
-        self.brightness = {"bright": float(settings.output.bright_percent),
-                           "dim": float(settings.output.dim_percent)}
+        self.rules = rules
 
     def onInitialize(self):
         self.motion_inputs = {name: self.in_port(name, double()) for name in MOTION_PORTS}
         self.heart_rate = self.in_port("heartRate", double())
-        self.curtain = self.out_port("curtainCommand", boolean())
-        self.light = self.out_port("lightCommand", double())
-        self.alarm = self.out_port("alarmCommand", boolean())
+        self.detections = {
+            "lateralGesture": self.out_port("lateralGesture", direction()),
+            "verticalGesture": self.out_port("verticalGesture", direction()),
+            "heartRateDropDetected": self.out_port("heartRateDropDetected", boolean()),
+        }
         return RTC.RTC_OK
 
     def onActivated(self, _ec_id):
@@ -124,20 +128,14 @@ class WatchDataAnalyzerRTC(Component):
         if samples:
             LOG.debug("WatchDataAnalyzerRTC received %d samples", len(samples))
         for sample in sorted(samples, key=lambda value: value["t"]):
-            for command in self.analyzer.process(sample, now):
-                target, action = command["target"], command["action"]
-                if target == "curtain":
-                    self.write(self.curtain, action == "open")
-                elif target == "light":
-                    self.write(self.light, self.brightness[action])
-                else:
-                    self.write(self.alarm, True)
-                LOG.debug("WatchDataAnalyzerRTC command: target=%s action=%s", target, action)
+            for kind, value in self.analyzer.process(sample, now):
+                self.write(self.detections[kind], value)
+                LOG.debug("WatchDataAnalyzerRTC detection: %s=%s", kind, value)
         return RTC.RTC_OK
 
 
 class DeviceOutputRTC(Component):
-    """Turn standard-type commands into device jobs for the worker thread."""
+    """Turn standard-type detections into device jobs for the worker thread."""
 
     inputs = {}
 
@@ -163,13 +161,9 @@ class DeviceOutputRTC(Component):
 
 
 def curtain_command(value):
-    return {"target": "curtain", "action": "open" if value else "close"}
-
-
-def light_command(value):
-    if not 1 <= value <= 100:  # SwitchBot setBrightness range
+    if value not in (-1, 1):
         return None
-    return {"target": "light", "action": "brightness", "value": round(value)}
+    return {"target": "curtain", "action": "open" if value > 0 else "close"}
 
 
 def alarm_command(value):
@@ -177,11 +171,21 @@ def alarm_command(value):
 
 
 class Send(DeviceOutputRTC):
-    inputs = {"curtainCommand": (boolean, curtain_command), "lightCommand": (double, light_command)}
+    def __init__(self, manager, worker, settings):
+        super().__init__(manager, worker)
+        self.brightness = {1: settings.bright_percent, -1: settings.dim_percent}
+        self.inputs = {"lateralGesture": (direction, curtain_command),
+                       "verticalGesture": (direction, self.light_command)}
+
+    def light_command(self, value):
+        brightness = self.brightness.get(value)
+        if brightness is None:
+            return None
+        return {"target": "light", "action": "brightness", "value": brightness}
 
 
 class ExternalAlarmRTC(DeviceOutputRTC):
-    inputs = {"alarmCommand": (boolean, alarm_command)}
+    inputs = {"heartRateDropDetected": (boolean, alarm_command)}
 
 
 @contextmanager
@@ -202,7 +206,7 @@ def running_manager(rtm_config):
         manager.shutdown()
 
 
-def register(manager, component, dependency):
+def register(manager, component, *dependencies):
     name = component.__name__
     profile = OpenRTM_aist.Properties(defaults_str=[
         "implementation_id", name, "type_name", name,
@@ -210,7 +214,7 @@ def register(manager, component, dependency):
         "category", "Wearable", "activity_type", "PERIODIC", "kind", "DataFlowComponent",
         "max_instance", "1", "language", "Python", "lang_type", "SCRIPT", "",
     ])
-    manager.registerFactory(profile, lambda mgr: component(mgr, dependency), OpenRTM_aist.Delete)
+    manager.registerFactory(profile, lambda mgr: component(mgr, *dependencies), OpenRTM_aist.Delete)
     rtc = manager.createComponent(name)
     if rtc is None:
         raise RuntimeError(f"OpenRTM could not create {name}")
@@ -242,14 +246,14 @@ def connect(source, output, target, input_name):
 
 def build(manager, store, settings, switchbot, alarm, manual):
     source = register(manager, WatchDataInputRTC, store)
-    analyzer = register(manager, WatchDataAnalyzerRTC, settings)
-    send = register(manager, Send, switchbot)
+    analyzer = register(manager, WatchDataAnalyzerRTC, settings.rules)
+    send = register(manager, Send, switchbot, settings.output)
     external_alarm = register(manager, ExternalAlarmRTC, alarm)
     if not manual:
         for name in (*MOTION_PORTS, "heartRate"):
             connect(source, f"WatchDataInputRTC0.{name}", analyzer, f"WatchDataAnalyzerRTC0.{name}")
-        for name, target, rtc in (("curtainCommand", "Send0", send), ("lightCommand", "Send0", send),
-                                  ("alarmCommand", "ExternalAlarmRTC0", external_alarm)):
+        for name, target, rtc in (("lateralGesture", "Send0", send), ("verticalGesture", "Send0", send),
+                                  ("heartRateDropDetected", "ExternalAlarmRTC0", external_alarm)):
             connect(analyzer, f"WatchDataAnalyzerRTC0.{name}", rtc, f"{target}.{name}")
         for rtc in (send, external_alarm, analyzer, source):
             activate(rtc)

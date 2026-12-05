@@ -64,10 +64,10 @@ class JoinerTest(unittest.TestCase):
 
 
 class AnalyzerThroughPortsTest(unittest.TestCase):
-    def test_curtain_gesture_survives_the_port_round_trip(self):
+    def test_lateral_gesture_survives_the_port_round_trip(self):
         rules = Rules()
         analyzer, joiner = Analyzer(rules), MotionJoiner()
-        commands = []
+        detections = []
         for index, lateral in enumerate((0, .9)):
             t = 100 + index * .02
             sample = {"kind": "motion", "t": t, "ax": 0, "ay": 0, "az": 0, "lateral": lateral,
@@ -75,8 +75,8 @@ class AnalyzerThroughPortsTest(unittest.TestCase):
             values = dict(split(sample))
             for port in ("lateralAcceleration", "verticalAcceleration", "heading"):
                 joined = joiner.add(port, to_time(t), values[port])
-            commands += analyzer.process(joined, t)
-        self.assertEqual([(c["target"], c["action"]) for c in commands], [("curtain", "open")])
+            detections += analyzer.process(joined, t)
+        self.assertEqual(detections, [("lateralGesture", 1)])
 
 
 if __name__ == "__main__":
