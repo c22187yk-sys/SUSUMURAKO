@@ -20,7 +20,7 @@ def main():
     try:
         settings = Settings.load(args.config)
         with running_manager(args.rtm_config) as manager:
-            rtc = register(manager, WatchDataAnalyzerRTC, settings)
+            rtc = register(manager, WatchDataAnalyzerRTC, settings.rules)
             logging.info("%s ready for manual connection and activation",
                          rtc.get_component_profile().instance_name)
             while True:

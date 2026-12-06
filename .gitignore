@@ -1,2 +1,6 @@
 /data/demo.sqlite3*
 /rtc[0-9]*.log
+
+# Python bytecode cache
+__pycache__/
+*.pyc

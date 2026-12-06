@@ -28,7 +28,8 @@ def main():
             worker = DeviceWorker(component.__name__, handler(settings.output), store, settings.output.dry_run).start()
             resources.callback(worker.close)
             manager = resources.enter_context(running_manager(args.rtm_config))
-            rtc = register(manager, component, worker)
+            dependencies = (worker, settings.output) if component is Send else (worker,)
+            rtc = register(manager, component, *dependencies)
             logging.info("%s ready for manual connection and activation",
                          rtc.get_component_profile().instance_name)
             while True:
