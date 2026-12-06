@@ -10,6 +10,63 @@
 
 デモを起動するたびに合成データを送ります。履歴は `data/demo.sqlite3` に残ります。ポート `8765` と `8080` を使用します。ターミナルで起動する場合は `python -m pip install -r requirements.txt`、`python -m watchrtm --config config.demo.json` を実行し、別のターミナルで `python scripts/demo.py --open-browser` を実行します。
 
+<a id="rtceditor-setup"></a>
+
+## RTSystemEditorでのRTC起動
+
+- [4つを一括起動する](#rtcを一括起動する)
+- [1つずつ個別に起動する](#rtcを個別に起動する)
+
+OpenRTMのネームサーバーをローカルで起動し、OpenRTPのRTSystemEditorに `127.0.0.1:2809` を追加します。以下のコマンドは、リポジトリのルートで実行します。起動後、RTSystemEditorのネームサーバー表示を更新すると、起動したRTCを確認できます。
+
+コマンド例は Python 3.13＋OpenRTM-aist 2.1.0 を基準にしています。事前に `py -3.13 -c "import OpenRTM_aist, RTC"` が成功することを確認し、同じPythonで `py -3.13 -m pip install -r requirements.txt` を実行します。専用の仮想環境を用意済みなら、各コマンドの `py -3.13` を `.\.venv\Scripts\python.exe` に置き換えられます。Python 3.12.3＋OpenRTM-aist 2.0.2 で試す場合は `py -3.12` を使います。
+
+### RTCを一括起動する
+
+**自動で接続・活性化する場合**は、次のコマンドで4つのRTCをまとめて起動します。
+
+```powershell
+py -3.13 -m watchrtm --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+**RTSystemEditorで接続・活性化する場合**は、末尾に `--manual` を付けます。4つのRTCはまとめて起動します。
+
+```powershell
+py -3.13 -m watchrtm --config config.demo.json --rtm-config rtc.nameserver.conf --manual
+```
+
+手動の場合は、[接続と活性化の手順](#rtcを個別に起動してデモを試す)のポート接続と活性化を行います。模擬データを送るには、活性化後に別の端末で `py -3.13 scripts/demo.py --open-browser` を実行します。
+
+### RTCを個別に起動する
+
+一括起動中のホストがあれば停止します。起動したいRTCのコマンドを選び、複数起動するときはRTCごとに別の端末で実行します。
+
+**入力RTC（WatchDataInputRTC）**
+
+```powershell
+py -3.13 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+**解析RTC（WatchDataAnalyzerRTC）**
+
+```powershell
+py -3.13 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+**SwitchBot出力RTC（Send）**
+
+```powershell
+py -3.13 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+**アラーム出力RTC（ExternalAlarmRTC）**
+
+```powershell
+py -3.13 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+[接続・活性化と模擬データの送信](#rtcを個別に起動してデモを試す)
+
 ## システム構成と論文との対応
 
 ```text
@@ -101,7 +158,7 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 
 ## OpenRTP / RTSystemEditorと接続仕様
 
-既定起動では4 RTCを自動生成・接続・活性化します。GUIで接続する場合はOpenRTMのネームサーバーを同じPCの `127.0.0.1:2809` で起動し、`python -m watchrtm --config config.json --rtm-config rtc.nameserver.conf --manual` を実行します。RTSystemEditorで名前サーバーを追加し、表のポートを `corba_cdr`・`push`・`flush` でつなぎ、出力RTC、解析RTC、入力RTCの順に活性化します。自動接続時も `--rtm-config rtc.nameserver.conf` を指定すると、同じPCのRTSystemEditorから構成を確認できます。
+[RTCの一括起動・個別起動](#rtceditor-setup)で、RTSystemEditorを使う場合の起動方法を選べます。
 
 | インターフェース | ペイロード |
 | --- | --- |
@@ -110,10 +167,6 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | PC → SPP | `ALARM <uuid>\n` を送信し `OK <uuid>\r\n` を待機 |
 
 #### RTCのデータポート
-
-個別に起動する場合は、一括ホストを停止し、ネームサーバーを `127.0.0.1:2809` で起動します。下の起動コマンドはRTCごとに別の端末を開き、リポジトリのルートから実行します。
-
-コマンド例は開発時の Python 3.13＋OpenRTM-aist 2.1.0 を基準にしています。事前に `py -3.13 -c "import OpenRTM_aist, RTC"` が成功することを確認し、依存パッケージも同じPythonにインストールします（`py -3.13 -m pip install -r requirements.txt`）。Python 3.12.3＋OpenRTM-aist 2.0.2 で試す場合は、依存パッケージのインストール、各RTCの起動、デモ送信で `py -3.13` を `py -3.12` に読み替えてください。
 
 ##### 入力RTC（WatchDataInputRTC）
 
@@ -129,12 +182,6 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 | `sleep` | `RTC::TimedDoubleSeq` | `[開始時刻, 終了時刻, ステージ]`。時刻はUnix秒、ステージはHealthKitの値 |
 
 標準構成では `acceleration` と `sleep` は未接続です。ダッシュボードの睡眠時間は、SQLiteに保存された睡眠記録から集計します。
-
-**単独起動**
-
-```powershell
-py -3.13 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
-```
 
 入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` で利用でき、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
 
@@ -157,12 +204,6 @@ py -3.13 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver
 
 検出結果の `tm` は解析RTCが出力した時刻です。
 
-**単独起動**
-
-```powershell
-py -3.13 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
-```
-
 `--config` で指定したJSONの `rules` を使います。省略時は既定の解析ルールを使います。`config.demo.json` では上下振りの判定が有効です。
 
 ##### SwitchBot出力RTC（Send）
@@ -174,12 +215,6 @@ py -3.13 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameser
 | `lateralGesture` | `RTC::TimedShort` | `1` でカーテン全開、`-1` で全閉 |
 | `verticalGesture` | `RTC::TimedShort` | `1` で `output.bright_percent`、`-1` で `output.dim_percent` に照明を設定 |
 
-**単独起動**
-
-```powershell
-py -3.13 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
-```
-
 このコマンドは `Send0` を模擬出力モードで起動します。
 
 ##### アラーム出力RTC（ExternalAlarmRTC）
@@ -190,20 +225,14 @@ py -3.13 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc
 | --- | --- | --- |
 | `heartRateDropDetected` | `RTC::TimedBoolean` | `true` で鳴動または通知を要求 |
 
-**単独起動**
-
-```powershell
-py -3.13 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
-```
-
 このコマンドは `ExternalAlarmRTC0` を模擬出力モードで起動します。
 
 両出力RTCは、入力の `tm` から8秒を過ぎた操作を実行せず、結果を `expired` として記録します。`tm` が0の場合は入力の処理時刻を使います。
 
 ### RTCを個別に起動してデモを試す
 
-1. 上記のコマンドで入力RTCと解析RTCをそれぞれ起動します。RTSystemEditorで `WatchDataInputRTC0` の `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 出力を、`WatchDataAnalyzerRTC0` の同名の入力に `corba_cdr`・`push`・`flush` で接続します。
-2. 模擬出力まで確認する場合は、SwitchBot出力RTCとアラーム出力RTCも起動し、[出力RTCの接続表](standalone-output.md#解析rtcと接続する) に従って接続します。デモでは入力・解析・出力の各RTCに同じ `config.demo.json` を指定します。これで出力RTCの模擬実行結果も入力RTC側のダッシュボードに表示されます。出力RTC、解析RTC、入力RTCの順に活性化します。
+1. 個別起動で試す場合は、[個別起動コマンド](#rtcを個別に起動する)で入力RTCと解析RTCを起動します。RTSystemEditorで `WatchDataInputRTC0` の `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 出力を、`WatchDataAnalyzerRTC0` の同名の入力に `corba_cdr`・`push`・`flush` で接続します。
+2. 模擬出力まで確認する場合は、SwitchBot出力RTCとアラーム出力RTCを起動して（手動一括起動の場合は起動済み）、[出力RTCの接続表](standalone-output.md#解析rtcと接続する) に従って接続します。デモでは入力・解析・出力の各RTCに同じ `config.demo.json` を指定します。これで出力RTCの模擬実行結果も入力RTC側のダッシュボードに表示されます。出力RTC、解析RTC、入力RTCの順に活性化します。
 3. iPhoneから計測値を送るか、模擬出力の構成で以下を別の端末から実行します。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
 
 ```powershell

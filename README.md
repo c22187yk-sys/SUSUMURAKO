@@ -6,6 +6,14 @@ PCのダッシュボードでは、計測値、睡眠時間に応じた作業の
 
 WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhoneへ転送します。iPhoneはWebSocketでPCへ中継します。PC上のRTCを差し替えたり追加したりできるよう、計測値と検出結果は情報ごとに分けたOpenRTMの標準データ型（`TimedDouble`、`TimedBoolean` など）のポートで受け渡します。
 
+## 起動方法を選ぶ
+
+| やりたいこと | 起動手順 |
+| --- | --- |
+| 実機なしで、まずPC上の動作を試す | [Windowsでデモを動かす](#windowsでデモを動かす) |
+| 4つのRTCを一括起動して、RTSystemEditorで確認する | [一括起動（自動接続・手動接続）](docs/setup.md#rtcを一括起動する) |
+| 必要なRTCを1つずつ起動して、RTSystemEditorでつなぐ | [個別起動（RTCごとのコマンド）](docs/setup.md#rtcを個別に起動する) |
+
 ## 開発環境と使用機器
 
 | 部分 | 環境・言語 | 使用機器・ライブラリ |
@@ -17,7 +25,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 
 [OpenRTM-aist 2.1.0公式ダウンロード](https://openrtm.org/en/download/)
 
-手順書は開発時の構成（Windows、Python 3.13、OpenRTM-aist 2.1.0）を基準にしています。標準型ポートを使う4つのRTCの個別起動と模擬デモは、Python 3.13.17＋OpenRTM-aist 2.1.0と、Python 3.12.3＋OpenRTM-aist 2.0.2の両方で確認しています。 [Pythonの指定方法](docs/setup.md#rtcのデータポート)
+手順書は開発時の構成（Windows、Python 3.13、OpenRTM-aist 2.1.0）を基準にしています。標準型ポートを使う4つのRTCの個別起動と模擬デモは、Python 3.13.17＋OpenRTM-aist 2.1.0と、Python 3.12.3＋OpenRTM-aist 2.0.2の両方で確認しています。 [Pythonの指定方法](docs/setup.md#rtceditor-setup)
 
 ## 開発したRTC
 
