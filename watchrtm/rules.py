@@ -8,8 +8,8 @@ class Analyzer:
     def __init__(self, rules):
         self.rules = rules
         self.last_sample = {}
-        self.gesture_armed = {"curtain": False, "light": False}
-        self.last_command = {}
+        self.gesture_armed = {"lateralGesture": False, "verticalGesture": False}
+        self.last_detection = {}
         self.baseline = deque(maxlen=12)
         self.low_count = 0
         self.alarm_latched = False
@@ -25,34 +25,30 @@ class Analyzer:
             return self.motion(sample, now, timestamp - previous)
         return self.heart(sample, now, timestamp - previous)
 
-    def command(self, target, action, sample, now):
-        self.last_command[target] = now
-        return {"v": 1, "id": str(uuid4()), "target": target, "action": action,
-                "t": now, "sample_id": sample["id"]}
+    def detect(self, kind, value, now):
+        self.last_detection[kind] = now
+        return kind, value
 
     def motion(self, sample, now, gap):
         if gap > self.rules.motion_max_age_s:
-            self.gesture_armed = {"curtain": False, "light": False}
+            self.gesture_armed = {"lateralGesture": False, "verticalGesture": False}
         delta = (sample["yaw"] - self.rules.heading_deg + 180) % 360 - 180
-        commands = []
+        detections = []
         if abs(delta) <= self.rules.heading_tolerance_deg:
-            self.gesture(commands, "curtain", sample["lateral"], self.rules.curtain_trigger_g,
-                         "open", "close", sample, now)
+            self.gesture(detections, "lateralGesture", sample["lateral"], self.rules.curtain_trigger_g, now)
         else:
-            self.gesture_armed["curtain"] = False
+            self.gesture_armed["lateralGesture"] = False
         if self.rules.light_enabled:
-            self.gesture(commands, "light", sample["vertical"], self.rules.light_trigger_g,
-                         "bright", "dim", sample, now)
-        return commands
+            self.gesture(detections, "verticalGesture", sample["vertical"], self.rules.light_trigger_g, now)
+        return detections
 
-    def gesture(self, commands, target, value, threshold, positive, negative, sample, now):
+    def gesture(self, detections, kind, value, threshold, now):
         if abs(value) <= self.rules.release_g:
-            self.gesture_armed[target] = True
-        elif abs(value) >= threshold and self.gesture_armed[target]:
-            self.gesture_armed[target] = False
-            if now - self.last_command.get(target, float("-inf")) >= self.rules.gesture_cooldown_s:
-                action = positive if value > 0 else negative
-                commands.append(self.command(target, action, sample, now))
+            self.gesture_armed[kind] = True
+        elif abs(value) >= threshold and self.gesture_armed[kind]:
+            self.gesture_armed[kind] = False
+            if now - self.last_detection.get(kind, float("-inf")) >= self.rules.gesture_cooldown_s:
+                detections.append(self.detect(kind, 1 if value > 0 else -1, now))
 
     def heart(self, sample, now, gap):
         bpm = sample["bpm"]
@@ -69,10 +65,10 @@ class Analyzer:
             self.low_count = 0
             return []
         self.low_count += 1
-        elapsed = now - self.last_command.get("alarm", float("-inf"))
+        elapsed = now - self.last_detection.get("heartRateDropDetected", float("-inf"))
         if self.low_count >= self.rules.alarm_min_samples and not self.alarm_latched and elapsed >= self.rules.alarm_cooldown_s:
             self.alarm_latched = True
-            return [self.command("alarm", "ring", sample, now)]
+            return [self.detect("heartRateDropDetected", True, now)]
         return []
 
 
@@ -86,8 +82,8 @@ def watch_alarm_demo(rules):
     now = time.time()
     for index, bpm in enumerate([high] * 3 + [low] * rules.alarm_min_samples):
         timestamp = now - (count - index - 1) * interval
-        sample = {"id": str(uuid4()), "kind": "heart", "bpm": bpm, "t": timestamp}
-        commands = analyzer.process(sample, timestamp)
-    if len(commands) != 1:
+        sample = {"kind": "heart", "bpm": bpm, "t": timestamp}
+        detections = analyzer.process(sample, timestamp)
+    if detections != [("heartRateDropDetected", True)]:
         raise RuntimeError("テスト心拍データで通知条件が成立しませんでした")
-    return {**commands[0], "test": True}
+    return {"v": 1, "id": str(uuid4()), "target": "alarm", "action": "ring", "t": now, "test": True}

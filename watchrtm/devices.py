@@ -37,8 +37,7 @@ class SwitchBot:
             api_command, parameter = {"open": "turnOn", "close": "turnOff"}[action], "default"
         else:
             device = self.settings.light_id
-            brightness = {"bright": self.settings.bright_percent, "dim": self.settings.dim_percent}
-            api_command, parameter = "setBrightness", str(brightness[action])
+            api_command, parameter = "setBrightness", str(command["value"])
         if not device:
             return "skipped", "SwitchBot device ID is unset"
         if not self.token or not self.secret:

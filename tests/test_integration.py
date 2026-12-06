@@ -50,7 +50,7 @@ class RealRTMTest(unittest.TestCase):
             stack.callback(manager.shutdown)
             self.assertTrue(manager.activateManager())
             manager.runManager(True)
-            build(manager, store, settings.rules, *workers, False)
+            build(manager, store, settings, *workers, False)
             self.assertEqual(len(manager.getComponents()), 4)
             for component in manager.getComponents():
                 self.assertEqual(component.getObjRef().get_owned_contexts()[0].get_rate(), 50.0)
@@ -77,8 +77,10 @@ class RealRTMTest(unittest.TestCase):
                     break
                 time.sleep(.05)
             self.assertEqual({(row["target"], row["action"]) for row in data["actions"]}, {
-                ("curtain", "open"), ("curtain", "close"), ("alarm", "ring"), ("light", "bright"),
+                ("curtain", "open"), ("curtain", "close"), ("alarm", "ring"), ("light", "brightness"),
             })
+            self.assertEqual(next(row["value"] for row in data["actions"] if row["target"] == "light"),
+                             settings.output.bright_percent)
             self.assertEqual(len(data["actions"]), 4)
             alarm_id = next(row["id"] for row in data["actions"] if row["status"] == "watch_pending")
             self.assertTrue(all(row["status"] == "simulated" for row in data["actions"] if row["target"] != "alarm"))

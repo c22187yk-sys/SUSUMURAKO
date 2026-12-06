@@ -1,121 +1,191 @@
 from contextlib import contextmanager
-import json
 import logging
 import time
+from uuid import uuid4
 
 import OpenRTM_aist
 import RTC
 
-from .protocol import dumps
+from .ports import MOTION_PORTS, MotionJoiner, from_time, split, to_time
 from .rules import Analyzer
 
 
 LOG = logging.getLogger(__name__)
 PERIOD_HZ = 50.0
+SAMPLES_PER_CYCLE = 64  # Watch batches hold up to 64 motion samples
+READ_LIMIT = 256
+BUFFER_LENGTH = 256  # one write per sample per port, so allow several cycles of backlog
+
+
+def double():
+    return RTC.TimedDouble(RTC.Time(0, 0), 0.0)
+
+
+def direction():
+    return RTC.TimedShort(RTC.Time(0, 0), 0)
+
+
+def boolean():
+    return RTC.TimedBoolean(RTC.Time(0, 0), False)
 
 
 class Component(OpenRTM_aist.DataFlowComponentBase):
-    def string_out(self, name):
-        data = RTC.TimedString(RTC.Time(0, 0), "")
+    def out_port(self, name, data):
         port = OpenRTM_aist.OutPort(name, data)
         self.addOutPort(name, port)
         return data, port
 
-    def string_in(self, name):
-        data = RTC.TimedString(RTC.Time(0, 0), "")
+    def in_port(self, name, data):
         port = OpenRTM_aist.InPort(name, data)
         self.addInPort(name, port)
         return port
 
     @staticmethod
-    def write(output, value):
+    def write(output, value, t=None):
         data, port = output
-        data.data = dumps(value)
-        OpenRTM_aist.setTimestamp(data)
+        data.data = value
+        if t is None:
+            OpenRTM_aist.setTimestamp(data)
+        else:
+            data.tm = RTC.Time(*to_time(t))
         port.write()
+
+    @staticmethod
+    def read_all(port, limit=READ_LIMIT):
+        """Return (sec, nsec, value) for each unread item; copied at once in case read() reuses its object."""
+        values = []
+        for _ in range(limit):
+            if not port.isNew():
+                break
+            data = port.read()
+            values.append((data.tm.sec, data.tm.nsec, data.data))
+        return values
 
 
 class WatchDataInputRTC(Component):
+    """Publish each Watch measurement on its own standard-type port, stamped with the measurement time."""
+
     def __init__(self, manager, store):
         super().__init__(manager)
         self.store = store
 
     def onInitialize(self):
-        self.watch_data = self.string_out("watchData")
+        self.outputs = {
+            "acceleration": self.out_port("acceleration", RTC.TimedAcceleration3D(
+                RTC.Time(0, 0), RTC.Acceleration3D(0.0, 0.0, 0.0))),
+            "lateralAcceleration": self.out_port("lateralAcceleration", double()),
+            "verticalAcceleration": self.out_port("verticalAcceleration", double()),
+            "heading": self.out_port("heading", double()),
+            "heartRate": self.out_port("heartRate", double()),
+            "sleep": self.out_port("sleep", RTC.TimedDoubleSeq(RTC.Time(0, 0), [])),
+        }
         return RTC.RTC_OK
 
     def onExecute(self, _ec_id):
-        envelope = self.store.take()
-        self.write(self.watch_data, envelope)
-        if envelope["samples"]:
-            LOG.debug("WatchDataInputRTC watchData write: samples=%d", len(envelope["samples"]))
+        samples = sorted(self.store.take(SAMPLES_PER_CYCLE)["samples"], key=lambda value: value["t"])
+        for sample in samples:
+            for name, value in split(sample):
+                if name == "acceleration":
+                    value = RTC.Acceleration3D(*value)
+                self.write(self.outputs[name], value, sample["t"])
+        if samples:
+            LOG.debug("WatchDataInputRTC wrote %d samples", len(samples))
         return RTC.RTC_OK
 
 
 class WatchDataAnalyzerRTC(Component):
+    """Publish detected gestures and heart-rate drops on standard-type ports."""
+
     def __init__(self, manager, rules):
         super().__init__(manager)
         self.rules = rules
 
     def onInitialize(self):
-        self.watch_data = self.string_in("watchData")
-        self.switchbot = self.string_out("switchbotCommand")
-        self.alarm = self.string_out("alarmCommand")
+        self.motion_inputs = {name: self.in_port(name, double()) for name in MOTION_PORTS}
+        self.heart_rate = self.in_port("heartRate", double())
+        self.detections = {
+            "lateralGesture": self.out_port("lateralGesture", direction()),
+            "verticalGesture": self.out_port("verticalGesture", direction()),
+            "heartRateDropDetected": self.out_port("heartRateDropDetected", boolean()),
+        }
         return RTC.RTC_OK
 
     def onActivated(self, _ec_id):
         self.analyzer = Analyzer(self.rules)
+        self.joiner = MotionJoiner()
         return RTC.RTC_OK
 
     def onExecute(self, _ec_id):
         now = time.time()
-        for _ in range(16):
-            if not self.watch_data.isNew():
-                break
-            try:
-                envelope = json.loads(self.watch_data.read().data)
-                samples = sorted(envelope["samples"], key=lambda value: value["t"])
-                if samples:
-                    LOG.debug("WatchDataAnalyzerRTC watchData received: samples=%d", len(samples))
-                for sample in samples:
-                    for command in self.analyzer.process(sample, now):
-                        output = self.alarm if command["target"] == "alarm" else self.switchbot
-                        self.write(output, command)
-                        LOG.debug("WatchDataAnalyzerRTC command: target=%s action=%s id=%s",
-                                  command["target"], command["action"], command["id"])
-            except (ValueError, TypeError, KeyError):
-                LOG.warning("Invalid watchData message")
+        samples = []
+        for name, port in self.motion_inputs.items():
+            for sec, nsec, value in self.read_all(port):
+                sample = self.joiner.add(name, (sec, nsec), value)
+                if sample:
+                    samples.append(sample)
+        samples += [{"kind": "heart", "t": from_time(sec, nsec), "bpm": value}
+                    for sec, nsec, value in self.read_all(self.heart_rate)]
+        if samples:
+            LOG.debug("WatchDataAnalyzerRTC received %d samples", len(samples))
+        for sample in sorted(samples, key=lambda value: value["t"]):
+            for kind, value in self.analyzer.process(sample, now):
+                self.write(self.detections[kind], value)
+                LOG.debug("WatchDataAnalyzerRTC detection: %s=%s", kind, value)
         return RTC.RTC_OK
 
 
 class DeviceOutputRTC(Component):
+    """Turn standard-type commands into device jobs for the worker thread."""
+
+    inputs = {}
+
     def __init__(self, manager, worker):
         super().__init__(manager)
         self.worker = worker
 
     def onInitialize(self):
-        self.commands = self.string_in("command")
+        self.ports = {name: self.in_port(name, make()) for name, (make, _) in self.inputs.items()}
         return RTC.RTC_OK
 
     def onExecute(self, _ec_id):
-        for _ in range(16):
-            if not self.commands.isNew():
-                break
-            try:
-                command = json.loads(self.commands.read().data)
-                if command["v"] == 1 and command["action"] in self.actions.get(command["target"], ()):
-                    self.worker.submit(command)
-            except (ValueError, TypeError, KeyError):
-                LOG.warning("Invalid device command")
+        for name, port in self.ports.items():
+            convert = self.inputs[name][1]
+            for sec, nsec, value in self.read_all(port, 16):
+                fields = convert(value)
+                if fields is None:
+                    LOG.warning("%s ignored %s=%r", type(self).__name__, name, value)
+                    continue
+                stamp = from_time(sec, nsec) or time.time()  # tm unset by the sender
+                self.worker.submit({"v": 1, "id": str(uuid4()), "t": stamp, **fields})
         return RTC.RTC_OK
 
 
+def curtain_command(value):
+    if value not in (-1, 1):
+        return None
+    return {"target": "curtain", "action": "open" if value > 0 else "close"}
+
+
+def alarm_command(value):
+    return {"target": "alarm", "action": "ring"} if value else None
+
+
 class Send(DeviceOutputRTC):
-    actions = {"curtain": ("open", "close"), "light": ("bright", "dim")}
+    def __init__(self, manager, worker, settings):
+        super().__init__(manager, worker)
+        self.brightness = {1: settings.bright_percent, -1: settings.dim_percent}
+        self.inputs = {"curtainCommand": (direction, curtain_command),
+                       "lightCommand": (direction, self.light_command)}
+
+    def light_command(self, value):
+        brightness = self.brightness.get(value)
+        if brightness is None:
+            return None
+        return {"target": "light", "action": "brightness", "value": brightness}
 
 
 class ExternalAlarmRTC(DeviceOutputRTC):
-    actions = {"alarm": ("ring",)}
+    inputs = {"alarmCommand": (boolean, alarm_command)}
 
 
 @contextmanager
@@ -136,7 +206,7 @@ def running_manager(rtm_config):
         manager.shutdown()
 
 
-def register(manager, component, dependency):
+def register(manager, component, *dependencies):
     name = component.__name__
     profile = OpenRTM_aist.Properties(defaults_str=[
         "implementation_id", name, "type_name", name,
@@ -144,7 +214,7 @@ def register(manager, component, dependency):
         "category", "Wearable", "activity_type", "PERIODIC", "kind", "DataFlowComponent",
         "max_instance", "1", "language", "Python", "lang_type", "SCRIPT", "",
     ])
-    manager.registerFactory(profile, lambda mgr: component(mgr, dependency), OpenRTM_aist.Delete)
+    manager.registerFactory(profile, lambda mgr: component(mgr, *dependencies), OpenRTM_aist.Delete)
     rtc = manager.createComponent(name)
     if rtc is None:
         raise RuntimeError(f"OpenRTM could not create {name}")
@@ -165,7 +235,7 @@ def connect(source, output, target, input_name):
         "dataport.interface_type": "corba_cdr",
         "dataport.dataflow_type": "push",
         "dataport.subscription_type": "flush",
-        "dataport.buffer.length": "32",
+        "dataport.buffer.length": str(BUFFER_LENGTH),
     }.items():
         properties.setProperty(key, value)
     src = OpenRTM_aist.CORBA_RTCUtil.get_port_by_name(source, output)
@@ -174,15 +244,20 @@ def connect(source, output, target, input_name):
         raise RuntimeError(f"Failed to connect {output} -> {input_name}")
 
 
-def build(manager, store, rules, switchbot, alarm, manual):
+def build(manager, store, settings, switchbot, alarm, manual):
     source = register(manager, WatchDataInputRTC, store)
-    analyzer = register(manager, WatchDataAnalyzerRTC, rules)
-    send = register(manager, Send, switchbot)
+    analyzer = register(manager, WatchDataAnalyzerRTC, settings.rules)
+    send = register(manager, Send, switchbot, settings.output)
     external_alarm = register(manager, ExternalAlarmRTC, alarm)
     if not manual:
-        connect(source, "WatchDataInputRTC0.watchData", analyzer, "WatchDataAnalyzerRTC0.watchData")
-        connect(analyzer, "WatchDataAnalyzerRTC0.switchbotCommand", send, "Send0.command")
-        connect(analyzer, "WatchDataAnalyzerRTC0.alarmCommand", external_alarm, "ExternalAlarmRTC0.command")
+        for name in (*MOTION_PORTS, "heartRate"):
+            connect(source, f"WatchDataInputRTC0.{name}", analyzer, f"WatchDataAnalyzerRTC0.{name}")
+        for detection, rtc, command_port in (
+            ("lateralGesture", send, "Send0.curtainCommand"),
+            ("verticalGesture", send, "Send0.lightCommand"),
+            ("heartRateDropDetected", external_alarm, "ExternalAlarmRTC0.alarmCommand"),
+        ):
+            connect(analyzer, f"WatchDataAnalyzerRTC0.{detection}", rtc, command_port)
         for rtc in (send, external_alarm, analyzer, source):
             activate(rtc)
     LOG.info("OpenRTM RTCs ready (50 Hz; %s)", "manual wiring" if manual else "active")
