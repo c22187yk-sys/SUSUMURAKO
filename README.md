@@ -1,6 +1,8 @@
 # Apple Watchのデータを利用した多目的RTMの開発
 
-RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送り、OpenRTM-aistのRTCで処理します。腕のジェスチャーからカーテンを開閉し、照明を調光します。心拍低下の条件を満たすと、Arduino Nanoの外部アラームまたはApple Watchの通知に出力します。PCのダッシュボードでは計測値、睡眠時間に応じた作業の優先度、機器コマンドの履歴を確認できます。
+RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送ります。入力RTCは計測値を種類ごとに出力し、解析RTCは横振り・上下振りの方向と心拍低下を検出します。出力RTCはその検出結果をカーテンの開閉、照明の調光、Arduino Nanoの外部アラームまたはApple Watchの通知に割り当てます。
+
+PCのダッシュボードでは、計測値、睡眠時間に応じた作業の優先度、機器操作の履歴を確認できます。計測値と操作結果はPC上のSQLiteに保存します。 [システム構成図](docs/setup.md#システム構成と論文との対応)
 
 WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhoneへ転送します。iPhoneはWebSocketでPCへ中継します。PC上のRTCを差し替えたり追加したりできるよう、計測値と検出結果は情報ごとに分けたOpenRTMの標準データ型（`TimedDouble`、`TimedBoolean` など）のポートで受け渡します。
 
@@ -34,7 +36,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 2. リポジトリを取得し、ルートで `Start-Demo-Windows.cmd` を実行します。初回はPython依存パッケージの取得にネット接続が必要です。
 3. PCのブラウザーで `http://127.0.0.1:8080/` を開き、計測値と機器コマンドが表示されることを確認します。
 
-デモはApple WatchとSwitchBotなしで再現できます。合成の心拍・加速度・睡眠データが実際のWebSocketとRTCを通り、カーテンの開閉、照明調光、アラームの命令が模擬出力として表示されます。実機テストでは、PCの履歴と実際の鳴動・動作をそれぞれ確認します。
+デモはApple WatchとSwitchBotなしで再現できます。WebSocketで受信した合成データのうち、心拍とモーションはRTCを通ってカーテンの開閉・照明調光・アラームの模擬出力につながります。睡眠データはSQLiteに保存され、ダッシュボードで集計結果を確認できます。実機テストでは、PCの履歴と実際の鳴動・動作をそれぞれ確認します。
 
 ## 関連ドキュメント
 

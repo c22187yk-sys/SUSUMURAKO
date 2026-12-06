@@ -10,26 +10,26 @@
 
 デモを起動するたびに合成データを送ります。履歴は `data/demo.sqlite3` に残ります。ポート `8765` と `8080` を使用します。ターミナルで起動する場合は `python -m pip install -r requirements.txt`、`python -m watchrtm --config config.demo.json` を実行し、別のターミナルで `python scripts/demo.py --open-browser` を実行します。
 
-## 論文との対応
+## システム構成と論文との対応
 
 ```text
 Apple Watch   CoreMotion（加速度・方位）＋ HealthKit（心拍・睡眠）
    │ WatchConnectivity
 iPhone        SwiftUI転送アプリ
    │ Wi-Fi / WebSocket
-PC   OpenRTM-aist 2.1  ┌→ Send               → SwitchBot API → Hub / Curtain・照明
-     WatchDataInputRTC → WatchDataAnalyzerRTC
-                       └→ ExternalAlarmRTC   → Bluetooth SPP → Arduino Nano / ブザー
+PC    WebSocket受信 → WatchDataInputRTC
+                         │ 横・上下の加速度、方位、心拍数
+                         ▼
+                     WatchDataAnalyzerRTC
+                         ├─ 横振り・上下振りの方向 → Send
+                         │                         └→ SwitchBotのカーテン・照明
+                         └─ 心拍低下の検出 → ExternalAlarmRTC
+                                             └→ Arduino Nanoのブザー／Apple Watch通知
 ```
 
-| RTC | 論文の役割 | データポート |
-| --- | --- | --- |
-| `WatchDataInputRTC` | WebSocketから取得したデータの最新値を保持し、型別にSQLiteへ記録 | `acceleration`、`lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate`、`sleep` 出力 |
-| `WatchDataAnalyzerRTC` | 50 Hzの周期実行コンテキストで新規サンプルを読み、ジェスチャーと心拍低下を検出 | `lateralAcceleration`、`verticalAcceleration`、`heading`、`heartRate` 入力、`lateralGesture`、`verticalGesture`、`heartRateDropDetected` 出力 |
-| `Send` | SwitchBot API v1.1への署名付き命令に変換 | `lateralGesture`、`verticalGesture` 入力 |
-| `ExternalAlarmRTC` | Bluetooth SPPでArduino Nanoに送信し、応答を確認 | `heartRateDropDetected` 入力 |
+論文の入出力構成に対応する4つのRTCを使います。解析RTCが出した検出結果を、`Send` がカーテンの開閉・照明設定に、`ExternalAlarmRTC` が鳴動・通知に割り当てます。図は既定のRTC間の接続を示します。外部RTC向けの加速度・睡眠の出力を含め、各RTCの型と値は [RTCのデータポート](#rtcのデータポート) を参照してください。
 
-各ポートはOpenRTMの標準データ型で、同じ名前・同じ型のポート同士を接続します（型は下の接続仕様を参照）。PCのダッシュボードと同じデータはローカルの `GET /api/v1/status` から取得できます。睡眠ステージの重複区間を結合して直近24時間の睡眠を計算し、目標に届いた日は登録済みの集中作業を、届かなかった日は軽作業を先に表示します。
+WebSocket受信サーバーは計測値を、各出力RTCは機器操作の結果をSQLiteに保存します。ダッシュボードでは保存された睡眠記録の重複区間を結合し、直近24時間の睡眠が目標に届いた日は登録済みの集中作業を、届かなかった日は軽作業を先に表示します。画面のデータはローカルの `GET /api/v1/status` からも取得できます。
 
 ## 実機のセットアップ
 
