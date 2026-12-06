@@ -11,7 +11,7 @@ py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nam
 
 ## 解析RTCと接続する
 
-別の端末で [解析RTC](setup.md#解析rtcだけを起動する) を起動し、RTSystemEditorで同じ名前サービスを開きます。
+別の端末で [解析RTC](setup.md#解析rtcwatchdataanalyzerrtc) を起動し、RTSystemEditorで同じ名前サービスを開きます。
 
 | 解析RTCの出力 | 接続先 |
 | --- | --- |

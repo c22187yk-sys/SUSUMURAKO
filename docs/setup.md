@@ -111,9 +111,13 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 
 #### RTCのデータポート
 
-入力RTCは新しく受信したサンプルだけを、計測時刻順に書き込みます。`tm` は計測時刻（睡眠は終了時刻）です。1つの `motion` サンプルは4つのポートに同じ `tm` で書き込まれ、解析RTCは `lateralAcceleration`・`verticalAcceleration`・`heading` を `tm` で突き合わせて1サンプルに戻します。この3ポートはすべて接続してください。
+個別に起動する場合は、一括ホストを停止し、ネームサーバーを `127.0.0.1:2809` で起動します。下の起動コマンドはRTCごとに別の端末を開き、リポジトリのルートから実行します。`py -3.12` はOpenRTM-aist Python版を読み込める環境に合わせて指定してください。
 
-| ポート | 型 | 内容 |
+##### 入力RTC（WatchDataInputRTC）
+
+WebSocket受信サーバーと共有する `Store` から新着サンプルを取得し、種類ごとの出力ポートに書き込みます。RTCの入力ポートはありません。`tm` は計測時刻（睡眠は終了時刻）です。1つの `motion` サンプルは4つのポートに同じ `tm` で出力されます。
+
+| 出力ポート | 型 | 内容 |
 | --- | --- | --- |
 | `acceleration` | `RTC::TimedAcceleration3D` | 重力を除いた加速度 `ax`、`ay`、`az`（m/s²、Watch本体の座標系） |
 | `lateralAcceleration` | `RTC::TimedDouble` | 水平方向の加速度（m/s²）。Watchのx軸を水平面に投影した成分 |
@@ -121,38 +125,83 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | `heading` | `RTC::TimedDouble` | 方位（°、0以上360未満）。基準はサンプルの `frame`（磁北または計測開始時） |
 | `heartRate` | `RTC::TimedDouble` | 心拍数（bpm） |
 | `sleep` | `RTC::TimedDoubleSeq` | `[開始時刻, 終了時刻, ステージ]`。時刻はUnix秒、ステージはHealthKitの値 |
-| `lateralGesture` | `RTC::TimedShort` | 横振りの方向。正方向は `1`、負方向は `-1` |
-| `verticalGesture` | `RTC::TimedShort` | 上下振りの方向。上方向は `1`、下方向は `-1` |
-| `heartRateDropDetected` | `RTC::TimedBoolean` | 心拍低下の条件成立時に `true` を1回出力 |
 
-コマンドポートの `tm` は判定時刻です。出力RTCは `tm` から8秒を過ぎた命令を `expired` として実行しません。`tm` が0の場合は受信時刻を使います。Watchのジェスチャー判定は従来どおりg単位の閾値で行い、解析RTCがm/s²からgに戻して比較します。
+標準構成では `acceleration` と `sleep` は未接続です。ダッシュボードの睡眠時間は、SQLiteに保存された睡眠記録から集計します。
 
-### 解析RTCだけを起動する
-
-ネームサーバーを起動し、リポジトリのルートで次を実行します。`py -3.12` はOpenRTM-aist Python版を読み込める環境に合わせて指定してください。
-
-```powershell
-py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
-```
-
-`--config` で指定したJSONの `rules` と、照明の明るさ `output.bright_percent`・`output.dim_percent` を使います。省略時は既定値を使います。`config.demo.json` では照明のジェスチャー判定が有効です。
-
-RTSystemEditorで `127.0.0.1:2809` の名前サービスを開き、`WatchDataAnalyzerRTC0` を配置します。送信側RTCを `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 入力に、受信側RTCを `lateralGesture`・`verticalGesture`・`heartRateDropDetected` 出力に接続し、解析RTCを活性化します。接続設定とデータ型は上の仕様を使います。終了は起動した端末の Ctrl+C です。
-
-この入口が生成するRTCは解析RTCの1つです。確認時は、同じ名前サービスに同名の解析RTCが登録されないよう、先に一括ホストを停止してください。
-
-### 入力RTCだけを起動する
-
-一括ホストを停止し、ネームサーバーを `127.0.0.1:2809` で起動します。リポジトリのルートで次を実行します。
+**単独起動**
 
 ```powershell
 py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
-入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。受信したサンプルはSQLiteに保存され、ダッシュボードと各出力ポートに反映されます。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` に開き、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
+入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` で利用でき、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
 
-1. 別の端末で上記の解析RTCを起動します。RTSystemEditorで `WatchDataInputRTC0` の `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 出力を、`WatchDataAnalyzerRTC0` の同名の入力に `corba_cdr`・`push`・`flush` で接続します。
-2. 模擬出力まで確認する場合は、[出力RTC](#出力rtcだけを起動する) も起動して接続します。デモでは入力・解析・出力の各RTCに同じ `config.demo.json` を指定します。これで出力RTCの模擬実行結果も入力RTC側のダッシュボードに表示されます。出力RTC、解析RTC、入力RTCの順に活性化します。
+##### 解析RTC（WatchDataAnalyzerRTC）
+
+横・上下の加速度と方位を `tm` で突き合わせ、1つのモーションサンプルに組み直します。ジェスチャー判定にはこの3ポートをすべて接続してください。加速度はm/s²からgに戻して閾値と比較します。心拍は直近の基準と比較し、低下を検出します。
+
+| 入力ポート | 型 | 判定への使い方 |
+| --- | --- | --- |
+| `lateralAcceleration` | `RTC::TimedDouble` | 横振りの大きさと向き |
+| `verticalAcceleration` | `RTC::TimedDouble` | 上下振りの大きさと向き |
+| `heading` | `RTC::TimedDouble` | 横振り判定の方位条件と、モーションサンプルの組み立て |
+| `heartRate` | `RTC::TimedDouble` | 心拍低下の判定（bpm） |
+
+| 出力ポート | 型 | 検出結果 |
+| --- | --- | --- |
+| `lateralGesture` | `RTC::TimedShort` | 横振りの方向。正方向は `1`、負方向は `-1` |
+| `verticalGesture` | `RTC::TimedShort` | 上下振りの方向。上方向は `1`、下方向は `-1` |
+| `heartRateDropDetected` | `RTC::TimedBoolean` | 心拍低下の条件成立時に `true` を1回出力 |
+
+検出結果の `tm` は解析RTCが出力した時刻です。
+
+**単独起動**
+
+```powershell
+py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+`--config` で指定したJSONの `rules` を使います。省略時は既定の解析ルールを使います。`config.demo.json` では上下振りの判定が有効です。
+
+##### SwitchBot出力RTC（Send）
+
+ジェスチャーの検出結果を機器操作に割り当て、SwitchBotへ送信します。RTCの出力ポートはありません。
+
+| 入力ポート | 型 | 機器への割り当て |
+| --- | --- | --- |
+| `lateralGesture` | `RTC::TimedShort` | `1` でカーテン全開、`-1` で全閉 |
+| `verticalGesture` | `RTC::TimedShort` | `1` で `output.bright_percent`、`-1` で `output.dim_percent` に照明を設定 |
+
+**単独起動**
+
+```powershell
+py -3.12 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+このコマンドは `Send0` を模擬出力モードで起動します。
+
+##### アラーム出力RTC（ExternalAlarmRTC）
+
+心拍低下の検出結果を受け取り、Bluetooth SPPでArduino Nanoに鳴動を指示します。Apple Watch通知を使う設定では、iPhoneが取得する通知待ちの記録を作ります。RTCの出力ポートはありません。
+
+| 入力ポート | 型 | 機器への割り当て |
+| --- | --- | --- |
+| `heartRateDropDetected` | `RTC::TimedBoolean` | `true` で鳴動または通知を要求 |
+
+**単独起動**
+
+```powershell
+py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
+```
+
+このコマンドは `ExternalAlarmRTC0` を模擬出力モードで起動します。
+
+両出力RTCは、入力の `tm` から8秒を過ぎた操作を実行せず、結果を `expired` として記録します。`tm` が0の場合は入力の処理時刻を使います。
+
+### RTCを個別に起動してデモを試す
+
+1. 上記のコマンドで入力RTCと解析RTCをそれぞれ起動します。RTSystemEditorで `WatchDataInputRTC0` の `lateralAcceleration`・`verticalAcceleration`・`heading`・`heartRate` 出力を、`WatchDataAnalyzerRTC0` の同名の入力に `corba_cdr`・`push`・`flush` で接続します。
+2. 模擬出力まで確認する場合は、SwitchBot出力RTCとアラーム出力RTCも起動し、[出力RTCの接続表](standalone-output.md#解析rtcと接続する) に従って接続します。デモでは入力・解析・出力の各RTCに同じ `config.demo.json` を指定します。これで出力RTCの模擬実行結果も入力RTC側のダッシュボードに表示されます。出力RTC、解析RTC、入力RTCの順に活性化します。
 3. iPhoneから計測値を送るか、模擬出力の構成で以下を別の端末から実行します。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
 
 ```powershell
@@ -162,17 +211,6 @@ py -3.12 scripts/demo.py --open-browser
 手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と出力ポートへの書き込み件数が、解析側では受信したサンプル数と検出結果が表示されます。
 
 終了するときは、送信を止めてから起動した各端末で Ctrl+C を押します。
-
-### 出力RTCだけを起動する
-
-同じネームサーバーを使い、リポジトリのルートから起動します。SwitchBot出力の `Send0` は1行目、アラーム出力の `ExternalAlarmRTC0` は2行目です。両方を起動する場合は別々の端末で実行します。
-
-```powershell
-py -3.12 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
-py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
-```
-
-`config.demo.json` は模擬出力用です。解析RTCとのポート接続と機器出力の設定は [出力RTCの単独起動](standalone-output.md) を参照してください。
 
 ## 検証
 
