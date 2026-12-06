@@ -1,4 +1,4 @@
-# Apple Watchのデータを利用した多目的RTMの開発
+# Apple Watchのデータを利用した多目的RTC
 
 RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送ります。入力RTCは計測値を種類ごとに出力し、解析RTCは横振り・上下振りの方向と心拍低下を検出します。出力RTCはその検出結果をカーテンの開閉、照明の調光、Arduino Nanoの外部アラームまたはApple Watchの通知に割り当てます。
 
