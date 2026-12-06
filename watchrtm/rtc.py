@@ -135,7 +135,7 @@ class WatchDataAnalyzerRTC(Component):
 
 
 class DeviceOutputRTC(Component):
-    """Turn standard-type detections into device jobs for the worker thread."""
+    """Turn standard-type commands into device jobs for the worker thread."""
 
     inputs = {}
 
@@ -174,8 +174,8 @@ class Send(DeviceOutputRTC):
     def __init__(self, manager, worker, settings):
         super().__init__(manager, worker)
         self.brightness = {1: settings.bright_percent, -1: settings.dim_percent}
-        self.inputs = {"lateralGesture": (direction, curtain_command),
-                       "verticalGesture": (direction, self.light_command)}
+        self.inputs = {"curtainCommand": (direction, curtain_command),
+                       "lightCommand": (direction, self.light_command)}
 
     def light_command(self, value):
         brightness = self.brightness.get(value)
@@ -185,7 +185,7 @@ class Send(DeviceOutputRTC):
 
 
 class ExternalAlarmRTC(DeviceOutputRTC):
-    inputs = {"heartRateDropDetected": (boolean, alarm_command)}
+    inputs = {"alarmCommand": (boolean, alarm_command)}
 
 
 @contextmanager
@@ -252,9 +252,12 @@ def build(manager, store, settings, switchbot, alarm, manual):
     if not manual:
         for name in (*MOTION_PORTS, "heartRate"):
             connect(source, f"WatchDataInputRTC0.{name}", analyzer, f"WatchDataAnalyzerRTC0.{name}")
-        for name, target, rtc in (("lateralGesture", "Send0", send), ("verticalGesture", "Send0", send),
-                                  ("heartRateDropDetected", "ExternalAlarmRTC0", external_alarm)):
-            connect(analyzer, f"WatchDataAnalyzerRTC0.{name}", rtc, f"{target}.{name}")
+        for detection, rtc, command_port in (
+            ("lateralGesture", send, "Send0.curtainCommand"),
+            ("verticalGesture", send, "Send0.lightCommand"),
+            ("heartRateDropDetected", external_alarm, "ExternalAlarmRTC0.alarmCommand"),
+        ):
+            connect(analyzer, f"WatchDataAnalyzerRTC0.{detection}", rtc, command_port)
         for rtc in (send, external_alarm, analyzer, source):
             activate(rtc)
     LOG.info("OpenRTM RTCs ready (50 Hz; %s)", "manual wiring" if manual else "active")

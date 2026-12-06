@@ -17,9 +17,11 @@ py -3.13 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nam
 
 | 解析RTCの出力 | 接続先 |
 | --- | --- |
-| `WatchDataAnalyzerRTC0.lateralGesture`（`TimedShort`） | `Send0.lateralGesture` |
-| `WatchDataAnalyzerRTC0.verticalGesture`（`TimedShort`） | `Send0.verticalGesture` |
-| `WatchDataAnalyzerRTC0.heartRateDropDetected`（`TimedBoolean`） | `ExternalAlarmRTC0.heartRateDropDetected` |
+| `WatchDataAnalyzerRTC0.lateralGesture`（`TimedShort`） | `Send0.curtainCommand` |
+| `WatchDataAnalyzerRTC0.verticalGesture`（`TimedShort`） | `Send0.lightCommand` |
+| `WatchDataAnalyzerRTC0.heartRateDropDetected`（`TimedBoolean`） | `ExternalAlarmRTC0.alarmCommand` |
+
+出力RTCは、同じ型と値の取り決めに従う他のRTCからも操作できます。各入力ポートが受け付ける値は [RTCのデータポート](setup.md#rtcのデータポート) を参照してください。旧ポート名で保存したRTSystemEditorの接続は、表の入力ポート名で接続し直してください。
 
 出力RTCは標準データ型で命令を受けるため、解析RTC以外の同じ型の出力ポートからも接続できます。各ポートの意味は [接続仕様](setup.md#rtcのデータポート) を参照してください。
 

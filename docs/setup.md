@@ -212,8 +212,8 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 
 | 入力ポート | 型 | 機器への割り当て |
 | --- | --- | --- |
-| `lateralGesture` | `RTC::TimedShort` | `1` でカーテン全開、`-1` で全閉 |
-| `verticalGesture` | `RTC::TimedShort` | `1` で `output.bright_percent`、`-1` で `output.dim_percent` に照明を設定 |
+| `curtainCommand` | `RTC::TimedShort` | `1` でカーテン全開、`-1` で全閉 |
+| `lightCommand` | `RTC::TimedShort` | `1` で `output.bright_percent`、`-1` で `output.dim_percent` に照明を設定 |
 
 このコマンドは `Send0` を模擬出力モードで起動します。
 
@@ -223,7 +223,7 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 
 | 入力ポート | 型 | 機器への割り当て |
 | --- | --- | --- |
-| `heartRateDropDetected` | `RTC::TimedBoolean` | `true` で鳴動または通知を要求 |
+| `alarmCommand` | `RTC::TimedBoolean` | `true` で鳴動または通知を要求 |
 
 このコマンドは `ExternalAlarmRTC0` を模擬出力モードで起動します。
 
