@@ -111,7 +111,9 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 
 #### RTCのデータポート
 
-個別に起動する場合は、一括ホストを停止し、ネームサーバーを `127.0.0.1:2809` で起動します。下の起動コマンドはRTCごとに別の端末を開き、リポジトリのルートから実行します。`py -3.12` はOpenRTM-aist Python版を読み込める環境に合わせて指定してください。
+個別に起動する場合は、一括ホストを停止し、ネームサーバーを `127.0.0.1:2809` で起動します。下の起動コマンドはRTCごとに別の端末を開き、リポジトリのルートから実行します。
+
+コマンド例は開発時の Python 3.13＋OpenRTM-aist 2.1.0 を基準にしています。事前に `py -3.13 -c "import OpenRTM_aist, RTC"` が成功することを確認し、依存パッケージも同じPythonにインストールします（`py -3.13 -m pip install -r requirements.txt`）。Python 3.12.3＋OpenRTM-aist 2.0.2 で試す場合は、依存パッケージのインストール、各RTCの起動、デモ送信で `py -3.13` を `py -3.12` に読み替えてください。
 
 ##### 入力RTC（WatchDataInputRTC）
 
@@ -131,7 +133,7 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 **単独起動**
 
 ```powershell
-py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
+py -3.13 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
 入力RTC、WebSocket受信サーバー、ダッシュボードが同じプロセスで動作します。`--config` で待受アドレス・ポート、SQLiteファイル、TLSを設定します。省略時は `ws://127.0.0.1:8765/watch` で待ち受け、`data/watch.sqlite3` に保存します。ダッシュボードは既定で `http://127.0.0.1:8080/` で利用でき、`dashboard_port: 0` で無効にできます。LANから受信する場合は、PCホストのセットアップと同じように `WATCHRTM_TOKEN` を設定します。
@@ -158,7 +160,7 @@ py -3.12 -m watchrtm.input --config config.demo.json --rtm-config rtc.nameserver
 **単独起動**
 
 ```powershell
-py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
+py -3.13 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
 `--config` で指定したJSONの `rules` を使います。省略時は既定の解析ルールを使います。`config.demo.json` では上下振りの判定が有効です。
@@ -175,7 +177,7 @@ py -3.12 -m watchrtm.analyzer --config config.demo.json --rtm-config rtc.nameser
 **単独起動**
 
 ```powershell
-py -3.12 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
+py -3.13 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
 このコマンドは `Send0` を模擬出力モードで起動します。
@@ -191,7 +193,7 @@ py -3.12 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc
 **単独起動**
 
 ```powershell
-py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
+py -3.13 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
 このコマンドは `ExternalAlarmRTC0` を模擬出力モードで起動します。
@@ -205,7 +207,7 @@ py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nam
 3. iPhoneから計測値を送るか、模擬出力の構成で以下を別の端末から実行します。トークンを指定した場合は、送信側の端末にも同じ `WATCHRTM_TOKEN` を設定します。
 
 ```powershell
-py -3.12 scripts/demo.py --open-browser
+py -3.13 scripts/demo.py --open-browser
 ```
 
 手動テストでデータの流れを追う場合は、入力RTCと解析RTCそれぞれの起動コマンドに `--verbose` を追加します。入力側ではWebSocketの受信・保存・重複件数と出力ポートへの書き込み件数が、解析側では受信したサンプル数と検出結果が表示されます。

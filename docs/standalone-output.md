@@ -2,9 +2,11 @@
 
 一括ホストを停止し、OpenRTMのネームサーバーを `127.0.0.1:2809` で起動します。リポジトリのルートで、使うRTCに対応するコマンドを実行します。両方を使う場合はそれぞれ別の端末で起動します。
 
+コマンド例は開発時の Python 3.13＋OpenRTM-aist 2.1.0 を基準にしています。Python 3.12.3＋OpenRTM-aist 2.0.2 で試す場合は、`py -3.12` に読み替えてください。 [Pythonの指定方法](setup.md#rtcのデータポート)
+
 ```powershell
-py -3.12 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
-py -3.12 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
+py -3.13 -m watchrtm.output switchbot --config config.demo.json --rtm-config rtc.nameserver.conf
+py -3.13 -m watchrtm.output alarm --config config.demo.json --rtm-config rtc.nameserver.conf
 ```
 
 `switchbot` は `Send0`、`alarm` は `ExternalAlarmRTC0` を生成します。`--config` で機器出力とSQLiteの保存先を指定します。`config.demo.json` では機器コマンドを模擬実行し、結果を `data/demo.sqlite3` に記録します。`--config` を省略すると、模擬出力で `data/watch.sqlite3` に記録します。実機に送る場合の設定は [実機セットアップ](setup.md#3-switchbotとarduino-nano) を参照してください。

@@ -17,6 +17,8 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 
 [OpenRTM-aist 2.1.0公式ダウンロード](https://openrtm.org/en/download/)
 
+手順書は開発時の構成（Windows、Python 3.13、OpenRTM-aist 2.1.0）を基準にしています。標準型ポートを使う4つのRTCの個別起動と模擬デモは、Python 3.13.17＋OpenRTM-aist 2.1.0と、Python 3.12.3＋OpenRTM-aist 2.0.2の両方で確認しています。 [Pythonの指定方法](docs/setup.md#rtcのデータポート)
+
 ## 開発したRTC
 
 4つのRTCを本作品で実装しました。共通基盤にはOpenRTM-aist Python版の `DataFlowComponentBase`、データポート、実行コンテキストを、構成の確認にはOpenRTPのRTSystemEditorを利用します。
