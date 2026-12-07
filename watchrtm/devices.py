@@ -57,11 +57,12 @@ class SwitchBot:
 
 
 class SerialAlarm:
-    """Ring a buzzer board over the ALARM/OK line protocol.
+    """Ring a buzzer board, or hand the alarm to the Apple Watch.
 
-    `serial_port` is the Arduino Nano's Bluetooth SPP port or the native USB port of the
-    ESP32-S3 main board (arduino/MainBoardAlarm). Both boards ring once per alarm id and
-    acknowledge every copy, so the request is resent until the acknowledgement arrives.
+    `alarm_ble_address` rings the ESP32-S3 main board (arduino/MainBoardAlarm) over
+    Bluetooth LE. `serial_port` uses the ALARM/OK line protocol on the Arduino Nano's
+    Bluetooth SPP port or on the main board's USB port. Both boards ring once per alarm id
+    and acknowledge every copy, so the serial request is resent until it is acknowledged.
     """
 
     RESEND_S = 0.5
@@ -69,10 +70,17 @@ class SerialAlarm:
 
     def __init__(self, settings):
         self.settings = settings
+        self.board_ble = None
+        if settings.alarm_ble_address:
+            from .alarm_ble import BoardAlarmBLE
+
+            self.board_ble = BoardAlarmBLE(settings.alarm_ble_address)
 
     def __call__(self, command):
         if self.settings.watch_alarm:
             return "watch_pending", "Apple Watchからの通知受け付けを待っています"
+        if self.board_ble:
+            return self.board_ble.ring(command["id"], expires_at=command["t"] + 8)
         if not self.settings.serial_port:
             return "skipped", "Alarm serial port is unset"
         import serial

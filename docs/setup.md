@@ -123,17 +123,19 @@ PCとiPhoneを同じWi-Fiに接続します。PCのLAN側IPv4アドレスは `ip
 
 ### メイン基板（ESP32-S3）のブザーで鳴らす
 
-心拍低下を検出すると、ロボットのメイン基板（SKHK.DGKproto3、ESP32-S3-WROOM-1）に載っているブザーBZ1（IO14）を3秒鳴らします。PCとは基板のUSB-C（J28）でつなぎ、Arduino Nanoと同じ `ALARM <uuid>` / `OK <uuid>` の行プロトコルを使います。
+心拍低下を検出すると、ロボットのメイン基板（SKHK.DGKproto3、ESP32-S3-WROOM-1）に載っているブザーBZ1（IO14）を3秒鳴らします。論文の構成（Bluetooth経由で外部アラームを鳴らす）に合わせ、PCとは **Bluetooth LE** でつなぎます。ESP32-S3はBluetooth Classicを持たないため、Arduino Nanoで使うSPPは使えません。基板はアラーム用のBLEサービスを公開し、PCは接続してアラームIDを書き込みます。基板からの書き込み応答を受理の確認とします。
 
-1. Arduino IDEにEspressifの `esp32` ボードパッケージを入れ、ボード `ESP32S3 Dev Module`、**USB Mode: Hardware CDC and JTAG**、**USB CDC On Boot: Enabled** を選びます。J28をPCにつなぎ、`arduino/MainBoardAlarm/MainBoardAlarm.ino` を書き込みます。書き込めない場合はSW4（BOOT）を押したままSW2（RESET）を押してから再度書き込みます。**基板に入っている走行用ファーム（`simple_trace`）は上書きされます。** ロボットに戻すときは走行用ファームを書き込み直します。
-2. ESP32-S3はUSBの電源（U5）で動くため、電源基板（J8・J9）はつながなくても鳴ります。このスケッチはモータードライバU1・U6の入力（IO15・16・40・41・47・48）をLOWに固定するので、電池をつないだままでもモーターは回りません。
-3. COMポートを調べます。デバイスマネージャーの「ポート（COMとLPT）」か、`python -m serial.tools.list_ports -v` で `VID:PID=303A:1001` のポートを探します。`config.board-alarm.json` の `output.serial_port` にそのポート名（例 `COM5`）を入れます。Arduino IDEのシリアルモニターはポートを占有するので閉じておきます。
+1. Arduino IDEにEspressifの `esp32` ボードパッケージを入れ、ボード `ESP32S3 Dev Module`、**USB Mode: Hardware CDC and JTAG**、**USB CDC On Boot: Enabled** を選びます。J28（USB-C）をPCにつなぎ、`arduino/MainBoardAlarm/MainBoardAlarm.ino` を書き込みます。容量不足で書き込めない場合は **Partition Scheme** を `Huge APP (3MB No OTA/1MB SPIFFS)` にします。書き込めない場合はSW4（BOOT）を押したままSW2（RESET）を押してから再度書き込みます。**基板に入っている走行用ファーム（`simple_trace`）は上書きされます。** ロボットに戻すときは走行用ファームを書き込み直します。
+2. 書き込み後はUSBケーブルをPCから外し、USB充電器かモバイルバッテリーでJ28に給電します。ESP32-S3はUSBの電源（U5）で動くため、電源基板（J8・J9）はつながなくても鳴ります。このスケッチはモータードライバU1・U6の入力（IO15・16・40・41・47・48）をLOWに固定するので、電池をつないだままでもモーターは回りません。
+3. PCのBluetoothをオンにし、WatchRTMフォルダーで `Check-BoardAlarm-Windows.cmd` を開きます。初回は `bleak` を `.deps` にインストールし、8秒間探して `Main board alarm AA:BB:CC:DD:EE:FF | name=WatchRTM Alarm` のように表示します。WindowsのBluetooth設定でのペアリングは不要です。表示されたアドレスを `config.board-alarm.json` の `output.alarm_ble_address` に入れ、もう一度 `Check-BoardAlarm-Windows.cmd` を開いて `Bluetooth OK` を確認します（この確認では鳴らしません）。
 4. 既存のPCホストまたはデモを停止し、`Start-Host-Windows.cmd config.board-alarm.json` を実行します。この設定は別のデータベースを使い、アラームを実機に出力します（SwitchBotは機器IDが空なので「設定なし」になります）。
-5. PCダッシュボードで **「心拍低下テストを送る」** を押し、ブザーが鳴ること、履歴が **「鳴動（テスト）／受理」** になることを確認します。「受理」は基板から `OK` が返ったことを示します。
+5. PCダッシュボードで **「心拍低下テストを送る」** を押し、ブザーが鳴ること、履歴が **「鳴動（テスト）／受理」** になることを確認します。「受理」は基板がBluetoothで鳴動命令を受け取ったことを示します。Bluetoothの接続を毎回やり直すため、押してから鳴るまで数秒かかることがあります。
 
 音について: BZ1の周波数特性（3.00 Vp-p矩形波、10 cm）では、最も音圧が高いのは約6.9 kHzの鋭いピーク（約87 dB）で、次が約4.8 kHz（約82 dB）です。6.9 kHz付近を往復させる音は甲高く威圧的だったため、スケッチは約4.8 kHzの単音を0.15秒鳴らして0.15秒止める断続音（ピッ・ピッ・ピッ）を3秒間出します。`tone()` はデータシートの測定条件と同じデューティ50%の矩形波を出します。値はグラフからの読み取りで、実際の音圧は基板と筐体で変わります。音の高さと間隔はスケッチ冒頭の `beepFrequency`・`beepOn`・`beepOff` で変えられます。
 
-PCは `OK` が届くまで0.5秒ごとに同じ `ALARM` 行を送り直し（最大2秒）、基板は同じIDでは1回だけ鳴らします。ESP32-S3のUSBポートはRTSとDTRの組み合わせでリセットやダウンロードモードに入ることがあるため、PCはDTR・RTSを下げたままポートを開きます。
+アラームのBLEサービスは暗号化やペアリングを使わないため、近くのBLE機器からも鳴らせます。展示・机上検証での利用を前提にしています。
+
+**有線（USB）で使う場合**: 同じスケッチはUSBの `ALARM <uuid>` / `OK <uuid>` 行プロトコルにも応答します。J28をPCにつないだまま、デバイスマネージャーの「ポート（COMとLPT）」か `python -m serial.tools.list_ports -v` で `VID:PID=303A:1001` のポートを探し、`output.alarm_ble_address` を空にして `output.serial_port` にそのポート名（例 `COM5`）を入れます。2つは同時に設定できません。PCは `OK` が届くまで0.5秒ごとに同じ行を送り直し（最大2秒）、基板は同じIDでは1回だけ鳴らします。ESP32-S3のUSBポートはRTSとDTRの組み合わせでリセットやダウンロードモードに入ることがあるため、PCはDTR・RTSを下げたままポートを開きます。Arduino IDEのシリアルモニターはポートを占有するので閉じておきます。
 
 ### カーテン3をHubなしで動かす（Windows Bluetooth）
 
@@ -178,6 +180,7 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | --- | --- |
 | iPhone → `WS /watch` | テキストJSON `{"v":1,"id":"<batch UUID>","samples":[...]}`。LANでは `Authorization: Bearer <token>`。1～96件。SQLiteコミット後 `{"v":1,"ack":"<batch UUID>","stored":件数}` を返信 |
 | 共通サンプル | `id` UUID、`kind`、`t` Unix時刻（秒）。`motion` は `ax`、`ay`、`az`、`lateral`、`vertical`（g）、`yaw`（°）、`frame`（`magnetic` / `relative`）。`heart` は `bpm`。`sleep` は `start`（秒）、`stage`（HealthKit値）、`t`（終了時刻） |
+| PC → メイン基板（BLE） | サービス `f2239bea-6ff4-4056-9f1e-09713e2e782b` の特性 `f2239beb-6ff4-4056-9f1e-09713e2e782b` にアラームIDの16バイトを書き込み要求（応答あり）で送信 |
 | PC → アラーム基板（Nano: SPP、メイン基板: USB） | `ALARM <uuid>\n` を送信し `OK <uuid>\r\n` を待機。応答がなければ0.5秒ごとに再送（最大2秒） |
 
 #### RTCのデータポート
@@ -233,7 +236,7 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 
 ##### アラーム出力RTC（ExternalAlarmRTC）
 
-心拍低下の検出結果を受け取り、USBでメイン基板（ESP32-S3）に、またはBluetooth SPPでArduino Nanoに鳴動を指示します。Apple Watch通知を使う設定では、iPhoneが取得する通知待ちの記録を作ります。RTCの出力ポートはありません。
+心拍低下の検出結果を受け取り、Bluetooth LEでメイン基板（ESP32-S3）に、またはBluetooth SPPでArduino Nanoに鳴動を指示します。Apple Watch通知を使う設定では、iPhoneが取得する通知待ちの記録を作ります。RTCの出力ポートはありません。
 
 | 入力ポート | 型 | 機器への割り当て |
 | --- | --- | --- |
@@ -260,7 +263,7 @@ py -3.13 scripts/demo.py --open-browser
 ## 検証
 
 
-`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件も確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。メイン基板用の `MainBoardAlarm.ino` はコンパイル未確認です。最初に書き込むときにArduino IDEでコンパイルを確認してください。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
+`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、メイン基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。メイン基板用の `MainBoardAlarm.ino` は、USB版を実機で鳴動確認済みです。BLE版はコンパイル未確認です。最初に書き込むときにArduino IDEでコンパイルを確認してください。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
 
 ## 公式資料
 

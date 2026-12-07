@@ -1,11 +1,20 @@
 // Heart-rate drop alarm on the SKHK.DGKproto3 main board (ESP32-S3-WROOM-1).
-// The PC sends "ALARM <uuid>\n" over the board's native USB port (J28) and waits for
-// "OK <uuid>\r\n". This is the same line protocol as arduino/ExternalAlarm, so the
-// PC side (watchrtm.devices.SerialAlarm) only needs the board's COM port.
+//
+// Bluetooth LE (normal use): the board advertises the alarm service below. The PC
+// (watchrtm.alarm_ble) connects and writes the alarm's 16-byte UUID to the alarm
+// characteristic with a write request; the write response is the acknowledgement.
+// The ESP32-S3 has no Bluetooth Classic, so SPP as used with the Arduino Nano is not
+// available on this board.
+//
+// USB (wired fallback): the PC sends "ALARM <uuid>\n" over the native USB port (J28)
+// and waits for "OK <uuid>\r\n", the same line protocol as arduino/ExternalAlarm.
 //
 // Arduino IDE: board "ESP32S3 Dev Module", USB Mode "Hardware CDC and JTAG",
-// USB CDC On Boot "Enabled".
+// USB CDC On Boot "Enabled". If the sketch is too big, pick a partition scheme with a
+// larger app, such as "Huge APP (3MB No OTA/1MB SPIFFS)".
 #include <Arduino.h>
+#include <BLEDevice.h>
+#include <BLEServer.h>
 #include <string.h>
 
 #if !defined(CONFIG_IDF_TARGET_ESP32S3)
@@ -29,6 +38,16 @@ constexpr unsigned long ringDuration = 3000;
 constexpr unsigned int beepFrequency = 4800;  // Hz
 constexpr unsigned long beepOn = 150;         // ms
 constexpr unsigned long beepOff = 150;        // ms
+
+// Must match watchrtm/alarm_ble.py.
+const char *bleName = "WatchRTM Alarm";
+const char *alarmServiceUuid = "f2239bea-6ff4-4056-9f1e-09713e2e782b";
+const char *alarmCharacteristicUuid = "f2239beb-6ff4-4056-9f1e-09713e2e782b";
+
+// Alarm id written over BLE, handed from the Bluetooth task to loop().
+portMUX_TYPE bleLock = portMUX_INITIALIZER_UNLOCKED;
+uint8_t bleId[16];
+volatile bool bleIdReady = false;
 
 char line[43];  // "ALARM " plus a 36-byte UUID and NUL.
 char lastId[37] = "";
@@ -59,17 +78,67 @@ void startRinging() {
   tone(buzzer, beepFrequency);
 }
 
+// The PC may resend an alarm it has not seen acknowledged; ring once per alarm id.
+void requestAlarm(const char *id) {
+  if (strcmp(id, lastId) == 0) return;
+  strcpy(lastId, id);
+  startRinging();
+}
+
 void handleLine() {
   if (overflow || length != 42) return;
   line[length] = '\0';
   if (strncmp(line, "ALARM ", 6) != 0 || !validId(line + 6)) return;
   const char *id = line + 6;
-  if (strcmp(id, lastId) != 0) {  // The PC resends until it reads OK; ring once per alarm.
-    strcpy(lastId, id);
-    startRinging();
-  }
+  requestAlarm(id);
   Serial.print("OK ");
   Serial.println(id);
+}
+
+void handleBleId() {
+  if (!bleIdReady) return;
+  uint8_t raw[16];
+  portENTER_CRITICAL(&bleLock);
+  memcpy(raw, bleId, sizeof(raw));
+  bleIdReady = false;
+  portEXIT_CRITICAL(&bleLock);
+  char id[37];
+  snprintf(id, sizeof(id),
+           "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+           raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
+           raw[8], raw[9], raw[10], raw[11], raw[12], raw[13], raw[14], raw[15]);
+  requestAlarm(id);
+}
+
+class AlarmWrite : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *characteristic) override {
+    if (characteristic->getLength() != sizeof(bleId)) return;
+    portENTER_CRITICAL(&bleLock);
+    memcpy(bleId, characteristic->getData(), sizeof(bleId));
+    bleIdReady = true;
+    portEXIT_CRITICAL(&bleLock);
+  }
+};
+
+class Advertise : public BLEServerCallbacks {
+  void onDisconnect(BLEServer *) override {
+    BLEDevice::startAdvertising();  // Accept the next alarm after the PC disconnects.
+  }
+};
+
+void startBle() {
+  BLEDevice::init(bleName);
+  BLEServer *server = BLEDevice::createServer();
+  server->setCallbacks(new Advertise());
+  BLEService *service = server->createService(alarmServiceUuid);
+  BLECharacteristic *characteristic =
+      service->createCharacteristic(alarmCharacteristicUuid, BLECharacteristic::PROPERTY_WRITE);
+  characteristic->setCallbacks(new AlarmWrite());
+  service->start();
+  BLEAdvertising *advertising = BLEDevice::getAdvertising();
+  advertising->addServiceUUID(alarmServiceUuid);
+  advertising->setScanResponse(true);  // The name goes in the scan response; the UUID fills the advert.
+  BLEDevice::startAdvertising();
 }
 
 void updateTone() {
@@ -96,6 +165,9 @@ void setup() {
   pinMode(buzzer, OUTPUT);
   digitalWrite(buzzer, LOW);
   Serial.begin(115200);  // USB CDC; the baud rate is not used on the wire.
+  startBle();
+  Serial.print("WatchRTM Alarm BLE address: ");
+  Serial.println(BLEDevice::getAddress().toString().c_str());
 }
 
 void loop() {
@@ -110,5 +182,6 @@ void loop() {
       else overflow = true;
     }
   }
+  handleBleId();
   updateTone();
 }

@@ -21,7 +21,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 | RTミドルウェア | Windows、Python 3.13、OpenRTM-aist 2.1.0-RELEASE Python版 | PC、omniORB、SQLite、websockets |
 | 計測・転送アプリ | macOSのXcode、Swift / SwiftUI、watchOS 10以降、iOS 17以降 | Apple Watch、ペアリング済みiPhone、Core Motion、HealthKit、WatchConnectivity |
 | PCダッシュボード | HTML / CSS / JavaScript | Webブラウザー |
-| 機器出力 | Python、Arduino C++ | SwitchBot Curtain 3（HubなしBLEまたはHub経由のAPI）、対応照明、ESP32-S3メイン基板（SKHK.DGKproto3、USB接続、基板上のブザーBZ1）、またはArduino Nano（ATmega328P）と外付けSPPモジュール・ブザー |
+| 機器出力 | Python、Arduino C++ | SwitchBot Curtain 3（HubなしBLEまたはHub経由のAPI）、対応照明、ESP32-S3メイン基板（SKHK.DGKproto3、Bluetooth LE接続、基板上のブザーBZ1）、またはArduino Nano（ATmega328P）と外付けSPPモジュール・ブザー |
 
 [OpenRTM-aist 2.1.0公式ダウンロード](https://openrtm.org/en/download/)
 
@@ -36,7 +36,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 | `WatchDataInputRTC` | WebSocket経由で取り込んだ計測値を記録し、加速度・方位・心拍数・睡眠を個別の出力ポートに渡す |
 | `WatchDataAnalyzerRTC` | 50 Hzの周期実行で新規サンプルを評価し、横振り・上下振りの方向と心拍低下の検出結果を出力する |
 | `Send` | ジェスチャーの検出結果をSwitchBotの開閉・調光に割り当てる。Curtain 3のBLE制御はHub不要 |
-| `ExternalAlarmRTC` | メイン基板へUSBで、またはArduino NanoへBluetooth SPPで鳴動を指示するか、iPhone経由でWatchの通知を要求する |
+| `ExternalAlarmRTC` | メイン基板へBluetooth LEで、またはArduino NanoへBluetooth SPPで鳴動を指示するか、iPhone経由でWatchの通知を要求する |
 
 [RTCごとの役割と入出力ポート](docs/setup.md#rtcのデータポート) · [RTC実装](watchrtm/rtc.py)
 

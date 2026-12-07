@@ -1,5 +1,5 @@
 {
   "listen": "0.0.0.0",
   "database": "data/board-alarm.sqlite3",
-  "output": {"dry_run": false, "serial_port": ""}
+  "output": {"dry_run": false, "alarm_ble_address": ""}
 }

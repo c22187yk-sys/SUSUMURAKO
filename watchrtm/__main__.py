@@ -42,7 +42,8 @@ def run(settings, args):
         resources.callback(alarm.close)
         resources.enter_context(ingest_server(settings, store, os.environ.get("WATCHRTM_TOKEN", "")))
         demo = None
-        if not settings.output.dry_run and (settings.output.watch_alarm or settings.output.serial_port):
+        if not settings.output.dry_run and (settings.output.watch_alarm or settings.output.serial_port
+                                             or settings.output.alarm_ble_address):
             demo = lambda: alarm.submit(watch_alarm_demo(settings.rules))
         resources.enter_context(dashboard_server(settings, store, alarm_demo=demo))
         manager = resources.enter_context(running_manager(args.rtm_config))

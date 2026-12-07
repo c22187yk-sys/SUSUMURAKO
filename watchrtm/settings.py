@@ -49,6 +49,7 @@ class Output:
     serial_baud: int = 9600
     curtain_ble_address: str = ""
     watch_alarm: bool = False
+    alarm_ble_address: str = ""
 
     def __post_init__(self):
         if type(self.watch_alarm) is not bool:
@@ -57,8 +58,12 @@ class Output:
             raise ValueError("require 1 <= dim_percent < bright_percent <= 100")
         if self.serial_baud <= 0:
             raise ValueError("invalid serial baud rate")
-        if self.curtain_ble_address and not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", self.curtain_ble_address):
-            raise ValueError("curtain_ble_address must be a full Bluetooth MAC address, e.g. AA:BB:CC:DD:EE:FF")
+        for name in ("curtain_ble_address", "alarm_ble_address"):
+            value = getattr(self, name)
+            if value and not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", value):
+                raise ValueError(f"{name} must be a full Bluetooth MAC address, e.g. AA:BB:CC:DD:EE:FF")
+        if self.alarm_ble_address and self.serial_port:
+            raise ValueError("set either alarm_ble_address (Bluetooth LE) or serial_port, not both")
 
 
 @dataclass(frozen=True)
