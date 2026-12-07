@@ -154,7 +154,7 @@ PCとiPhoneを同じWi-Fiに接続します。PCのLAN側IPv4アドレスは `ip
 ロボットのメイン基板（SKHK.DGKproto3、ESP32-S3-WROOM-1）では、基板に載っているブザーBZ1（IO14）が鳴ります。スケッチの既定値はこの基板に合わせてあります。ESP32-S3はBluetooth Classicを持たないため、Arduino Nanoで使うSPPは使えません。
 
 1. Arduino IDEにEspressifの `esp32` ボードパッケージを入れ、ボード `ESP32S3 Dev Module`、**USB Mode: Hardware CDC and JTAG**、**USB CDC On Boot: Enabled** を選びます（USB CDC On Bootが無効だと `Serial` がJ28につながらず、USBでは鳴らせません。Bluetooth LEでは鳴らせます）。J28（USB-C）をPCにつなぎ、`arduino/BuzzerAlarm/BuzzerAlarm.ino` を書き込みます。容量不足で書き込めない場合は **Partition Scheme** を `Huge APP (3MB No OTA/1MB SPIFFS)` にします。書き込めない場合はSW4（BOOT）を押したままSW2（RESET）を押してから再度書き込みます。**基板に入っている走行用ファーム（`simple_trace`）は上書きされます。** ロボットに戻すときは走行用ファームを書き込み直します。
-2. 書き込み後はUSBケーブルをPCから外し、USB充電器かモバイルバッテリーでJ28に給電します。ESP32-S3はUSBの電源（U5）で動くため、電源基板（J8・J9）はつながなくても鳴ります。**このスケッチはモータードライバU1・U6の入力（IO15・16・40・41・47・48）を操作しません。** 電源基板と電池はつながずに使ってください。
+2. 書き込み後はUSBケーブルをPCから外し、USB充電器かモバイルバッテリーでJ28に給電します。ESP32-S3はUSBの電源（U5）で動くため、電源基板（J8・J9）はつながなくても鳴ります。
 
 音について: BZ1の周波数特性（3.00 Vp-p矩形波、10 cm）では、最も音圧が高いのは約6.9 kHzの鋭いピーク（約87 dB）で、次が約4.8 kHz（約82 dB）です。6.9 kHz付近を往復させる音は甲高く威圧的だったため、スケッチは約4.8 kHzの単音を0.15秒鳴らして0.15秒止める断続音（ピッ・ピッ・ピッ）を3秒間出します。`tone()` はデータシートの測定条件と同じデューティ50%の矩形波を出します。値はグラフからの読み取りで、実際の音圧は基板と筐体で変わります。
 
@@ -294,7 +294,7 @@ py -3.13 scripts/demo.py --open-browser
 ## 検証
 
 
-`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、アラーム基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。`BuzzerAlarm.ino` は、メイン基板（ESP32S3 Dev Module）で警告なくコンパイル・書き込みし、Bluetooth LE接続（`board_ble`）とUSB接続（`serial`、9600 baud設定）のどちらでもPCホストのダッシュボードから鳴動と受理を実機で確認済みです（2026-12-07、電源基板と電池を外したUSB給電）。ほかのボード（ArduinoBLEを使うボード、Bluetooth LEのないボード、ほかのESP32）では、まだコンパイルも実機確認もしていません。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
+`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、アラーム基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。`BuzzerAlarm.ino` は、メイン基板（ESP32S3 Dev Module）で警告なくコンパイル・書き込みし、Bluetooth LE接続（`board_ble`）とUSB接続（`serial`、9600 baud設定）のどちらでもPCホストのダッシュボードから鳴動と受理を実機で確認済みです（2026-12-07）。ほかのボード（ArduinoBLEを使うボード、Bluetooth LEのないボード、ほかのESP32）では、まだコンパイルも実機確認もしていません。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
 
 ## 公式資料
 
