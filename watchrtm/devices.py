@@ -64,10 +64,11 @@ class AlarmOutput:
     `route` starts from the JSON settings; ExternalAlarmRTC replaces it whenever its
     configuration parameters change in RTSystemEditor.
 
-    - board_ble: the ESP32-S3 main board (arduino/MainBoardAlarm) over Bluetooth LE.
-    - serial: the ALARM/OK line protocol on the Arduino Nano's Bluetooth SPP port or the
-      main board's USB port. Both boards ring once per alarm id and acknowledge every copy,
-      so the request is resent until it is acknowledged.
+    - board_ble: a board running arduino/BuzzerAlarm (such as the ESP32-S3 main board) over
+      Bluetooth LE.
+    - serial: the ALARM/OK line protocol on a board's serial port: USB for arduino/BuzzerAlarm,
+      Bluetooth SPP for the Arduino Nano's arduino/ExternalAlarm. Both sketches ring once per
+      alarm id and acknowledge every copy, so the request is resent until it is acknowledged.
     - watch: a notification that the iPhone relays to the Apple Watch.
     """
 

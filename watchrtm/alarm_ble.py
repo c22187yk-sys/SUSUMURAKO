@@ -1,4 +1,4 @@
-"""Ring the ESP32-S3 main board buzzer (arduino/MainBoardAlarm) over Bluetooth LE."""
+"""Ring a buzzer board running arduino/BuzzerAlarm over Bluetooth LE."""
 
 from argparse import ArgumentParser
 import asyncio
@@ -9,7 +9,7 @@ from uuid import UUID
 from .settings import MAC_ADDRESS
 
 
-# Must match arduino/MainBoardAlarm/MainBoardAlarm.ino.
+# Must match arduino/BuzzerAlarm/BuzzerAlarm.ino.
 SERVICE_UUID = "f2239bea-6ff4-4056-9f1e-09713e2e782b"
 ALARM_UUID = "f2239beb-6ff4-4056-9f1e-09713e2e782b"
 
@@ -28,7 +28,7 @@ class BoardAlarmBLE:
 
         device = await BleakScanner.find_device_by_address(self.address, timeout=timeout)
         if device is None:
-            raise RuntimeError("メイン基板のアラームがBluetoothで見つかりません")
+            raise RuntimeError("アラーム基板がBluetoothで見つかりません")
         return device
 
     async def _ring(self, packet, expires_at):
@@ -42,12 +42,12 @@ class BoardAlarmBLE:
         async with asyncio.timeout(9), BleakClient(device, timeout=5) as client:
             alarm = client.services.get_characteristic(ALARM_UUID)
             if alarm is None:
-                raise RuntimeError("メイン基板のアラーム特性が見つかりません。MainBoardAlarmを書き込んでください")
+                raise RuntimeError("アラーム基板のアラーム特性が見つかりません。BuzzerAlarmを書き込んでください")
             if time.time() >= expires_at:
                 return "expired", "Bluetooth接続中に操作の有効時間が経過しました"
             # A write request: the board's write response is the acknowledgement.
             await client.write_gatt_char(alarm, packet, response=True)
-        return "accepted", "メイン基板がBluetoothで鳴動命令を受理しました"
+        return "accepted", "アラーム基板がBluetoothで鳴動命令を受理しました"
 
     async def check(self):
         from bleak import BleakClient
@@ -55,7 +55,7 @@ class BoardAlarmBLE:
         device = await self._find(8)
         async with asyncio.timeout(15), BleakClient(device, timeout=5) as client:
             if client.services.get_characteristic(ALARM_UUID) is None:
-                raise RuntimeError("メイン基板のアラーム特性が見つかりません")
+                raise RuntimeError("アラーム基板のアラーム特性が見つかりません")
 
 
 async def scan():
@@ -70,12 +70,12 @@ async def scan():
     async with BleakScanner(detection_callback=record):
         await asyncio.sleep(8)
     for address, name in sorted(found.items()):
-        print(f"Main board alarm {address} | name={name}")
+        print(f"Alarm board {address} | name={name}")
     return bool(found)
 
 
 def main():
-    parser = ArgumentParser(description="Find the main board alarm over Bluetooth LE, or check the configured one")
+    parser = ArgumentParser(description="Find alarm boards over Bluetooth LE, or check the configured one")
     parser.add_argument("--check", action="store_true", help="Connect to the configured board without ringing it")
     parser.add_argument("--config", default="config.board-alarm.json", help="Path to WatchRTM config for --check")
     args = parser.parse_args()
@@ -90,10 +90,10 @@ def main():
         except Exception as error:
             print(f"Bluetooth check failed: {error or type(error).__name__}")
             return 1
-        print(f"Bluetooth OK: main board alarm {address} is ready.")
+        print(f"Bluetooth OK: alarm board {address} is ready.")
         return 0
     if not asyncio.run(scan()):
-        print("No main board alarm found. Power the board and move it within Bluetooth range of the PC.")
+        print("No alarm board found. Power the board and move it within Bluetooth range of the PC.")
         return 1
     return 0
 

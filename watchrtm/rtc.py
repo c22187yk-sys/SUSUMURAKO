@@ -193,8 +193,9 @@ def configuration_text(_current, value):
 class ExternalAlarmRTC(DeviceOutputRTC):
     """Ring the alarm chosen by the configuration parameters, which RTSystemEditor can change.
 
-    alarm_target: board_ble (main board over Bluetooth LE), serial (Arduino Nano over SPP,
-    or the main board over USB) or watch (Apple Watch notification).
+    alarm_target: board_ble (a board running arduino/BuzzerAlarm, over Bluetooth LE), serial
+    (a board on a COM port: BuzzerAlarm over USB or the Arduino Nano over SPP) or watch
+    (Apple Watch notification).
     """
 
     inputs = {"alarmCommand": (boolean, alarm_command)}
