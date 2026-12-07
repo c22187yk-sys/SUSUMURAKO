@@ -294,7 +294,7 @@ py -3.13 scripts/demo.py --open-browser
 ## 検証
 
 
-`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、アラーム基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。`BuzzerAlarm.ino` の前身であるメイン基板専用の `MainBoardAlarm.ino` は、ESP32S3 Dev Moduleでコンパイル・書き込みし、USB接続とBluetooth LE接続のどちらでもPCホストのダッシュボードから鳴動と受理を実機で確認済みです。ほかのボードに対応させた `BuzzerAlarm.ino` は、まだコンパイルと実機での確認をしていません。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
+`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、アラーム基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。`BuzzerAlarm.ino` は、メイン基板（ESP32S3 Dev Module）で警告なくコンパイル・書き込みし、Bluetooth LE接続（`board_ble`）とUSB接続（`serial`、9600 baud設定）のどちらでもPCホストのダッシュボードから鳴動と受理を実機で確認済みです（2026-12-07、電源基板と電池を外したUSB給電）。ほかのボード（ArduinoBLEを使うボード、Bluetooth LEのないボード、ほかのESP32）では、まだコンパイルも実機確認もしていません。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
 
 ## 公式資料
 
