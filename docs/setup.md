@@ -263,7 +263,7 @@ py -3.13 scripts/demo.py --open-browser
 ## 検証
 
 
-`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、メイン基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。メイン基板用の `MainBoardAlarm.ino` は、USB版を実機で鳴動確認済みです。BLE版はコンパイル未確認です。最初に書き込むときにArduino IDEでコンパイルを確認してください。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
+`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、メイン基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。メイン基板用の `MainBoardAlarm.ino` は、ESP32S3 Dev Moduleでコンパイル・書き込みし、USB接続とBluetooth LE接続のどちらでもPCホストのダッシュボードから鳴動と受理を実機で確認済みです。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
 
 ## 公式資料
 
