@@ -57,6 +57,16 @@ class SwitchBot:
 
 
 class SerialAlarm:
+    """Ring a buzzer board over the ALARM/OK line protocol.
+
+    `serial_port` is the Arduino Nano's Bluetooth SPP port or the native USB port of the
+    ESP32-S3 main board (arduino/MainBoardAlarm). Both boards ring once per alarm id and
+    acknowledge every copy, so the request is resent until the acknowledgement arrives.
+    """
+
+    RESEND_S = 0.5
+    ACK_TIMEOUT_S = 2
+
     def __init__(self, settings):
         self.settings = settings
 
@@ -64,19 +74,27 @@ class SerialAlarm:
         if self.settings.watch_alarm:
             return "watch_pending", "Apple Watchからの通知受け付けを待っています"
         if not self.settings.serial_port:
-            return "skipped", "Bluetooth SPP port is unset"
+            return "skipped", "Alarm serial port is unset"
         import serial
 
         identifier = command["id"].encode("ascii")
-        with serial.Serial(self.settings.serial_port, self.settings.serial_baud,
-                           timeout=0.20, write_timeout=1) as link:
+        link = serial.Serial(baudrate=self.settings.serial_baud, timeout=0.20, write_timeout=1)
+        # On the ESP32-S3 native USB port, RTS asserted with DTR released can reset the chip, and
+        # DTR held through a reset selects download mode: keep both lines released.
+        link.dtr = False
+        link.rts = False
+        link.port = self.settings.serial_port
+        link.open()
+        with link:
             link.reset_input_buffer()
-            link.write(b"ALARM " + identifier + b"\n")
-            deadline = time.monotonic() + 2
+            deadline = time.monotonic() + self.ACK_TIMEOUT_S
             while time.monotonic() < deadline:
-                if link.read_until(b"\n", 128).strip() == b"OK " + identifier:
-                    return "accepted", "Arduino Nano acknowledged"
-        raise TimeoutError("Arduino did not acknowledge over Bluetooth SPP")
+                link.write(b"ALARM " + identifier + b"\n")
+                resend = min(deadline, time.monotonic() + self.RESEND_S)
+                while time.monotonic() < resend:
+                    if link.read_until(b"\n", 128).strip() == b"OK " + identifier:
+                        return "accepted", "Alarm board acknowledged"
+        raise TimeoutError("Alarm board did not acknowledge")
 
 
 class DeviceWorker:

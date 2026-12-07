@@ -92,7 +92,7 @@ byId('alarmDemoButton').addEventListener('click', async event => {
   try {
     const response = await fetch('/api/v1/watch-alarm-demo', { method: 'POST' });
     if (!response.ok) throw new Error();
-    set('alarmDemoStatus', 'テスト心拍を判定しました。下の結果とWatchの通知を確認してください。');
+    set('alarmDemoStatus', 'テスト心拍を判定しました。下の結果と、ブザーまたはWatchの通知を確認してください。');
   } catch {
     set('alarmDemoStatus', '心拍低下テストを開始できませんでした。');
   } finally {

@@ -1,6 +1,6 @@
 # Apple Watchのデータを利用した多目的RTC
 
-RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送ります。入力RTCは計測値を種類ごとに出力し、解析RTCは横振り・上下振りの方向と心拍低下を検出します。出力RTCはその検出結果をカーテンの開閉、照明の調光、Arduino Nanoの外部アラームまたはApple Watchの通知に割り当てます。
+RTミドルウェアコンテスト2026応募作品「WatchRTM」です。Apple Watchで取得した腕の加速度・方位、心拍数、睡眠記録をiPhone経由でPCに送ります。入力RTCは計測値を種類ごとに出力し、解析RTCは横振り・上下振りの方向と心拍低下を検出します。出力RTCはその検出結果をカーテンの開閉、照明の調光、ESP32-S3メイン基板またはArduino Nanoのブザー、Apple Watchの通知に割り当てます。
 
 PCのダッシュボードでは、計測値、睡眠時間に応じた作業の優先度、機器操作の履歴を確認できます。計測値と操作結果はPC上のSQLiteに保存します。 [システム構成図](docs/setup.md#システム構成と論文との対応)
 
@@ -21,7 +21,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 | RTミドルウェア | Windows、Python 3.13、OpenRTM-aist 2.1.0-RELEASE Python版 | PC、omniORB、SQLite、websockets |
 | 計測・転送アプリ | macOSのXcode、Swift / SwiftUI、watchOS 10以降、iOS 17以降 | Apple Watch、ペアリング済みiPhone、Core Motion、HealthKit、WatchConnectivity |
 | PCダッシュボード | HTML / CSS / JavaScript | Webブラウザー |
-| 機器出力 | Python、Arduino C++ | SwitchBot Curtain 3（HubなしBLEまたはHub経由のAPI）、対応照明、Arduino Nano（ATmega328P）、外付けSPPモジュールとブザー |
+| 機器出力 | Python、Arduino C++ | SwitchBot Curtain 3（HubなしBLEまたはHub経由のAPI）、対応照明、ESP32-S3メイン基板（SKHK.DGKproto3、USB接続、基板上のブザーBZ1）、またはArduino Nano（ATmega328P）と外付けSPPモジュール・ブザー |
 
 [OpenRTM-aist 2.1.0公式ダウンロード](https://openrtm.org/en/download/)
 
@@ -36,7 +36,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 | `WatchDataInputRTC` | WebSocket経由で取り込んだ計測値を記録し、加速度・方位・心拍数・睡眠を個別の出力ポートに渡す |
 | `WatchDataAnalyzerRTC` | 50 Hzの周期実行で新規サンプルを評価し、横振り・上下振りの方向と心拍低下の検出結果を出力する |
 | `Send` | ジェスチャーの検出結果をSwitchBotの開閉・調光に割り当てる。Curtain 3のBLE制御はHub不要 |
-| `ExternalAlarmRTC` | Arduino NanoへBluetooth SPPで通知するか、iPhone経由でWatchの通知を要求する |
+| `ExternalAlarmRTC` | メイン基板へUSBで、またはArduino NanoへBluetooth SPPで鳴動を指示するか、iPhone経由でWatchの通知を要求する |
 
 [RTCごとの役割と入出力ポート](docs/setup.md#rtcのデータポート) · [RTC実装](watchrtm/rtc.py)
 
@@ -54,6 +54,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 - [実機セットアップ、RTCの接続、通信仕様](docs/setup.md)
 - [出力RTCの単独起動](docs/standalone-output.md)
 - [iPhone・Watch用のXcodeプロジェクト](apple/WatchRTM.xcodeproj/project.pbxproj)
+- [メイン基板（ESP32-S3）用スケッチ](arduino/MainBoardAlarm/MainBoardAlarm.ino) · [手順](docs/setup.md#メイン基板esp32-s3のブザーで鳴らす)
 - [Arduino Nano用スケッチ](arduino/ExternalAlarm/ExternalAlarm.ino)
 - [動作確認に使うテスト](tests/)
 
