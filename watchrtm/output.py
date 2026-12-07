@@ -5,14 +5,14 @@ from contextlib import ExitStack
 import logging
 import time
 
-from .devices import DeviceWorker, SerialAlarm, SwitchBot
+from .devices import AlarmOutput, DeviceWorker, SwitchBot
 from .rtc import ExternalAlarmRTC, Send, register, running_manager
 from .settings import Settings
 from .store import Store
 
 
 def main():
-    outputs = {"switchbot": (Send, SwitchBot), "alarm": (ExternalAlarmRTC, SerialAlarm)}
+    outputs = {"switchbot": (Send, SwitchBot), "alarm": (ExternalAlarmRTC, AlarmOutput)}
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("output", choices=outputs, help="Output RTC to start")
     parser.add_argument("--config", help="WatchRTM JSON config for device output and SQLite")

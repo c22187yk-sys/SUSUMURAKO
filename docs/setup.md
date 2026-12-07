@@ -81,7 +81,7 @@ PC    WebSocket受信 → WatchDataInputRTC
                          ├─ 横振り・上下振りの方向 → Send
                          │                         └→ SwitchBotのカーテン・照明
                          └─ 心拍低下の検出 → ExternalAlarmRTC
-                                             └→ Arduino Nanoのブザー／Apple Watch通知
+                                             └→ メイン基板またはArduino Nanoのブザー／Apple Watch通知
 ```
 
 論文の入出力構成に対応する4つのRTCを使います。解析RTCが出した検出結果を、`Send` がカーテンの開閉・照明設定に、`ExternalAlarmRTC` が鳴動・通知に割り当てます。図は既定のRTC間の接続を示します。外部RTC向けの加速度・睡眠の出力を含め、各RTCの型と値は [RTCのデータポート](#rtcのデータポート) を参照してください。
@@ -120,6 +120,22 @@ PCとiPhoneを同じWi-Fiに接続します。PCのLAN側IPv4アドレスは `ip
 - **SwitchBot Curtain / Curtain 3**。Hubのクラウド連携を有効にし、`output.curtain_id` に登録済みのデバイスIDを設定します。PowerShellの `SWITCHBOT_TOKEN` と `SWITCHBOT_SECRET` にSwitchBot APIの値を入れてホストを起動します。腕を指定方位に向け、正方向の横振りで全開、負方向で全閉です。論文で具体例として説明される上下動による照明調光は、対応するColor Bulb等の `output.light_id` と `rules.light_enabled: true` を設定します。正方向で増光、負方向で減光です。明るさは `bright_percent` と `dim_percent` で設定します。
 - **Arduino Nano（クラシック / ATmega328P）**。Arduino IDEで `arduino/ExternalAlarm/ExternalAlarm.ino` を書き込みます。外付けのBluetooth Classic SPPモジュール（例 HC-05）をデータモード、UART 9600 baudで使用します。モジュールTX→Nano D2、Nano D3→モジュールRX、GND共通です。モジュールRXが3.3 V系ならD3の5 V信号を適切にレベル変換し、モジュール電源は使用する基板仕様に合わせます。D9には適切な定格のパッシブ圧電ブザーを接続します。電流の大きいブザーはトランジスター等のドライバーを介します。PCでペアリングし、**送信側SPP COMポート**を `output.serial_port`（例 `COM7`）に指定します。USB書き込み用のCOMポートとは別です。
 - 実機出力は `output.dry_run` を `false` にしてホストを再起動すると有効になります。SwitchBotのAPI受理とカーテン動作の完了は別なので、最後まで動くことを目視確認します。アラームは、運転を伴わない展示・机上検証用の心拍低下通知です。心拍だけで眠気や覚醒状態を判定する用途に使えません。
+
+### メイン基板（ESP32-S3）のブザーで鳴らす
+
+心拍低下を検出すると、ロボットのメイン基板（SKHK.DGKproto3、ESP32-S3-WROOM-1）に載っているブザーBZ1（IO14）を3秒鳴らします。論文の構成（Bluetooth経由で外部アラームを鳴らす）に合わせ、PCとは **Bluetooth LE** でつなぎます。ESP32-S3はBluetooth Classicを持たないため、Arduino Nanoで使うSPPは使えません。基板はアラーム用のBLEサービスを公開し、PCは接続してアラームIDを書き込みます。基板からの書き込み応答を受理の確認とします。
+
+1. Arduino IDEにEspressifの `esp32` ボードパッケージを入れ、ボード `ESP32S3 Dev Module`、**USB Mode: Hardware CDC and JTAG**、**USB CDC On Boot: Enabled** を選びます。J28（USB-C）をPCにつなぎ、`arduino/MainBoardAlarm/MainBoardAlarm.ino` を書き込みます。容量不足で書き込めない場合は **Partition Scheme** を `Huge APP (3MB No OTA/1MB SPIFFS)` にします。書き込めない場合はSW4（BOOT）を押したままSW2（RESET）を押してから再度書き込みます。**基板に入っている走行用ファーム（`simple_trace`）は上書きされます。** ロボットに戻すときは走行用ファームを書き込み直します。
+2. 書き込み後はUSBケーブルをPCから外し、USB充電器かモバイルバッテリーでJ28に給電します。ESP32-S3はUSBの電源（U5）で動くため、電源基板（J8・J9）はつながなくても鳴ります。このスケッチはモータードライバU1・U6の入力（IO15・16・40・41・47・48）をLOWに固定するので、電池をつないだままでもモーターは回りません。
+3. PCのBluetoothをオンにし、WatchRTMフォルダーで `Check-BoardAlarm-Windows.cmd` を開きます。初回は `bleak` を `.deps` にインストールし、8秒間探して `Main board alarm AA:BB:CC:DD:EE:FF | name=WatchRTM Alarm` のように表示します。WindowsのBluetooth設定でのペアリングは不要です。表示されたアドレスを `config.board-alarm.json` の `output.alarm_ble_address` に入れ、もう一度 `Check-BoardAlarm-Windows.cmd` を開いて `Bluetooth OK` を確認します（この確認では鳴らしません）。
+4. 既存のPCホストまたはデモを停止し、`Start-Host-Windows.cmd config.board-alarm.json` を実行します。この設定は別のデータベースを使い、アラームを実機に出力します（SwitchBotは機器IDが空なので「設定なし」になります）。
+5. PCダッシュボードで **「心拍低下テストを送る」** を押し、ブザーが鳴ること、履歴が **「鳴動（テスト）／受理」** になることを確認します。「受理」は基板がBluetoothで鳴動命令を受け取ったことを示します。Bluetoothの接続を毎回やり直すため、押してから鳴るまで数秒かかることがあります。
+
+音について: BZ1の周波数特性（3.00 Vp-p矩形波、10 cm）では、最も音圧が高いのは約6.9 kHzの鋭いピーク（約87 dB）で、次が約4.8 kHz（約82 dB）です。6.9 kHz付近を往復させる音は甲高く威圧的だったため、スケッチは約4.8 kHzの単音を0.15秒鳴らして0.15秒止める断続音（ピッ・ピッ・ピッ）を3秒間出します。`tone()` はデータシートの測定条件と同じデューティ50%の矩形波を出します。値はグラフからの読み取りで、実際の音圧は基板と筐体で変わります。音の高さと間隔はスケッチ冒頭の `beepFrequency`・`beepOn`・`beepOff` で変えられます。
+
+アラームのBLEサービスは暗号化やペアリングを使わないため、近くのBLE機器からも鳴らせます。展示・机上検証での利用を前提にしています。
+
+**有線（USB）で使う場合**: 同じスケッチはUSBの `ALARM <uuid>` / `OK <uuid>` 行プロトコルにも応答します。J28をPCにつないだまま、デバイスマネージャーの「ポート（COMとLPT）」か `python -m serial.tools.list_ports -v` で `VID:PID=303A:1001` のポートを探し、`output.serial_port` にそのポート名（例 `COM5`）を入れ、`output.alarm_target` を `serial` にします（RTSystemEditorで切り替える方法は [アラーム出力RTC](#アラーム出力rtcexternalalarmrtc) を参照）。PCは `OK` が届くまで0.5秒ごとに同じ行を送り直し（最大2秒）、基板は同じIDでは1回だけ鳴らします。ESP32-S3のUSBポートはRTSとDTRの組み合わせでリセットやダウンロードモードに入ることがあるため、PCはDTR・RTSを下げたままポートを開きます。Arduino IDEのシリアルモニターはポートを占有するので閉じておきます。
 
 ### カーテン3をHubなしで動かす（Windows Bluetooth）
 
@@ -164,7 +180,8 @@ Windows x64のPython 3.13を使用します。`config.json` に個体情報を�
 | --- | --- |
 | iPhone → `WS /watch` | テキストJSON `{"v":1,"id":"<batch UUID>","samples":[...]}`。LANでは `Authorization: Bearer <token>`。1～96件。SQLiteコミット後 `{"v":1,"ack":"<batch UUID>","stored":件数}` を返信 |
 | 共通サンプル | `id` UUID、`kind`、`t` Unix時刻（秒）。`motion` は `ax`、`ay`、`az`、`lateral`、`vertical`（g）、`yaw`（°）、`frame`（`magnetic` / `relative`）。`heart` は `bpm`。`sleep` は `start`（秒）、`stage`（HealthKit値）、`t`（終了時刻） |
-| PC → SPP | `ALARM <uuid>\n` を送信し `OK <uuid>\r\n` を待機 |
+| PC → メイン基板（BLE） | サービス `f2239bea-6ff4-4056-9f1e-09713e2e782b` の特性 `f2239beb-6ff4-4056-9f1e-09713e2e782b` にアラームIDの16バイトを書き込み要求（応答あり）で送信 |
+| PC → アラーム基板（Nano: SPP、メイン基板: USB） | `ALARM <uuid>\n` を送信し `OK <uuid>\r\n` を待機。応答がなければ0.5秒ごとに再送（最大2秒） |
 
 #### RTCのデータポート
 
@@ -219,11 +236,21 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 
 ##### アラーム出力RTC（ExternalAlarmRTC）
 
-心拍低下の検出結果を受け取り、Bluetooth SPPでArduino Nanoに鳴動を指示します。Apple Watch通知を使う設定では、iPhoneが取得する通知待ちの記録を作ります。RTCの出力ポートはありません。
+心拍低下の検出結果を受け取り、コンフィギュレーション `alarm_target` で選んだ先に鳴動を指示します。Bluetooth LEでメイン基板（ESP32-S3）を、USBまたはBluetooth SPPでアラーム基板（メイン基板・Arduino Nano）を鳴らすか、iPhoneが取得する通知待ちの記録を作ってApple Watchに通知します。RTCの出力ポートはありません。
 
 | 入力ポート | 型 | 機器への割り当て |
 | --- | --- | --- |
 | `alarmCommand` | `RTC::TimedBoolean` | `true` で鳴動または通知を要求 |
+
+| コンフィギュレーション | 値 | 内容 |
+| --- | --- | --- |
+| `alarm_target` | `board_ble` / `serial` / `watch` | 鳴らす先。`board_ble` はメイン基板（Bluetooth LE）、`serial` はCOMポート経由のアラーム基板（Arduino NanoのSPP、またはメイン基板のUSB）、`watch` はApple Watchの通知 |
+| `alarm_ble_address` | `AA:BB:CC:DD:EE:FF` 形式 | `board_ble` で使うメイン基板のBLEアドレス |
+| `serial_port` | `COM5` など | `serial` で使うCOMポート |
+
+起動時の値は `--config` で指定したJSONの `output` から作ります。`output.alarm_target` を書けばその値、書かなければ `watch_alarm: true` なら `watch`、`serial_port` だけを設定していれば `serial`、それ以外は `board_ble` です。
+
+**RTSystemEditorで切り替える**: `ExternalAlarmRTC0` を選び、Configuration Viewの `default` セットで `alarm_target` のラジオボタンやアドレス・ポートを変更して **Apply** を押します。活性化中は次の実行周期（20 ms）から、非活性なら活性化したときから新しい値で鳴らします。切り替えはホストの端末に `ExternalAlarmRTC alarm_target=...` と表示され、次の鳴動から有効です。この値はJSONには書き戻されないため、ホストを再起動するとJSONの値に戻ります。`output.dry_run: true` の模擬出力モードでは、どの先を選んでも「模擬出力」として記録します。一括起動のホストでは、`watch` に切り替えるとiPhoneへの通知中継もその場で有効になります。入力RTCを別のプロセスで起動している場合は、入力側のJSONにも `output.watch_alarm: true` を設定してください。
 
 このコマンドは `ExternalAlarmRTC0` を模擬出力モードで起動します。
 
@@ -246,7 +273,7 @@ py -3.13 scripts/demo.py --open-browser
 ## 検証
 
 
-`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件も確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
+`python -m unittest discover -s tests -v` は、インストール済みのOpenRTM-aistを使用します。WebSocket認証、データ検証と重複排除、50 Hzの実行コンテキスト、カーテン・照明命令、心拍低下通知の中継用API、睡眠集計を確認します。BLEのテストでは、未校正・動作中のカーテンへの送信を防ぐ条件と、メイン基板へのアラームIDの書き込みも確認します。ArduinoファームウェアはArduino AVR core 1.8.6でATmega328P向けのコンパイル・リンクを確認済みです。メイン基板用の `MainBoardAlarm.ino` は、ESP32S3 Dev Moduleでコンパイル・書き込みし、USB接続とBluetooth LE接続のどちらでもPCホストのダッシュボードから鳴動と受理を実機で確認済みです。物理的な開閉や通知の鳴動は、利用する環境で実機確認が必要です。
 
 ## 公式資料
 

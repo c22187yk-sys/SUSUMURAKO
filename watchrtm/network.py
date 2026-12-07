@@ -22,7 +22,10 @@ DASHBOARD = Path(__file__).with_name("dashboard.html")
 
 
 @contextmanager
-def ingest_server(settings, store, token):
+def ingest_server(settings, store, token, watch_alarm=None):
+    """watch_alarm() tells whether alarms currently go to the Watch; default: the JSON setting."""
+    if watch_alarm is None:
+        watch_alarm = lambda: settings.output.watch_alarm
     if not ipaddress.ip_address(settings.listen).is_loopback and len(token) < 20:
         raise ValueError("Set WATCHRTM_TOKEN to a random token of at least 20 characters for LAN access")
     token_header = f"Bearer {token}".encode("utf-8")
@@ -57,7 +60,7 @@ def ingest_server(settings, store, token):
                     socket.send(dumps({"v": 1, "error": "invalid_batch"}))
                     continue
                 if mode == "watch_alarm":
-                    alarm = store.poll_watch_alarm(now, body) if settings.output.watch_alarm else None
+                    alarm = store.poll_watch_alarm(now, body) if watch_alarm() else None
                     socket.send(dumps({"v": 1, "control": "watch_alarm", "alarm": alarm}))
                     continue
                 batch, samples = body
@@ -65,7 +68,7 @@ def ingest_server(settings, store, token):
                 LOG.debug("WebSocket batch %s: received=%d saved=%d duplicates=%d",
                           batch, len(samples), count, len(samples) - count)
                 socket.send(dumps({"v": 1, "ack": batch, "stored": count,
-                                   "watch_alarm_supported": settings.output.watch_alarm and not settings.output.dry_run}))
+                                   "watch_alarm_supported": watch_alarm() and not settings.output.dry_run}))
         except ConnectionClosed:
             pass
         finally:

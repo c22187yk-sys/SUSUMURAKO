@@ -11,7 +11,9 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from .alarm_ble import BoardAlarmBLE
 from .protocol import dumps
+from .settings import AlarmRoute
 
 
 LOG = logging.getLogger(__name__)
@@ -56,27 +58,61 @@ class SwitchBot:
         return "accepted", "SwitchBot API acknowledged"
 
 
-class SerialAlarm:
+class AlarmOutput:
+    """Carry out ExternalAlarmRTC's ring commands on the destination its configuration selects.
+
+    `route` starts from the JSON settings; ExternalAlarmRTC replaces it whenever its
+    configuration parameters change in RTSystemEditor.
+
+    - board_ble: the ESP32-S3 main board (arduino/MainBoardAlarm) over Bluetooth LE.
+    - serial: the ALARM/OK line protocol on the Arduino Nano's Bluetooth SPP port or the
+      main board's USB port. Both boards ring once per alarm id and acknowledge every copy,
+      so the request is resent until it is acknowledged.
+    - watch: a notification that the iPhone relays to the Apple Watch.
+    """
+
+    RESEND_S = 0.5
+    ACK_TIMEOUT_S = 2
+
     def __init__(self, settings):
         self.settings = settings
+        self.route = AlarmRoute.from_settings(settings)
 
     def __call__(self, command):
-        if self.settings.watch_alarm:
+        route = self.route
+        if route.target == "watch":
             return "watch_pending", "Apple Watchからの通知受け付けを待っています"
-        if not self.settings.serial_port:
-            return "skipped", "Bluetooth SPP port is unset"
+        if route.target == "board_ble":
+            if not route.ble_address:
+                return "skipped", "alarm_ble_address is unset"
+            return BoardAlarmBLE(route.ble_address).ring(command["id"], expires_at=command["t"] + 8)
+        if route.target == "serial":
+            if not route.serial_port:
+                return "skipped", "serial_port is unset"
+            return self.ring_serial(route.serial_port, command["id"])
+        raise ValueError(f"unknown alarm_target {route.target!r}")
+
+    def ring_serial(self, port, alarm_id):
         import serial
 
-        identifier = command["id"].encode("ascii")
-        with serial.Serial(self.settings.serial_port, self.settings.serial_baud,
-                           timeout=0.20, write_timeout=1) as link:
+        identifier = alarm_id.encode("ascii")
+        link = serial.Serial(baudrate=self.settings.serial_baud, timeout=0.20, write_timeout=1)
+        # On the ESP32-S3 native USB port, RTS asserted with DTR released can reset the chip, and
+        # DTR held through a reset selects download mode: keep both lines released.
+        link.dtr = False
+        link.rts = False
+        link.port = port
+        link.open()
+        with link:
             link.reset_input_buffer()
-            link.write(b"ALARM " + identifier + b"\n")
-            deadline = time.monotonic() + 2
+            deadline = time.monotonic() + self.ACK_TIMEOUT_S
             while time.monotonic() < deadline:
-                if link.read_until(b"\n", 128).strip() == b"OK " + identifier:
-                    return "accepted", "Arduino Nano acknowledged"
-        raise TimeoutError("Arduino did not acknowledge over Bluetooth SPP")
+                link.write(b"ALARM " + identifier + b"\n")
+                resend = min(deadline, time.monotonic() + self.RESEND_S)
+                while time.monotonic() < resend:
+                    if link.read_until(b"\n", 128).strip() == b"OK " + identifier:
+                        return "accepted", "Alarm board acknowledged"
+        raise TimeoutError("Alarm board did not acknowledge")
 
 
 class DeviceWorker:

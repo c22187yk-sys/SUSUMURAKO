@@ -5,7 +5,7 @@ import os
 import time
 import webbrowser
 
-from .devices import DeviceWorker, SerialAlarm, SwitchBot
+from .devices import AlarmOutput, DeviceWorker, SwitchBot
 from .network import dashboard_server, ingest_server
 from .rtc import build, running_manager
 from .rules import watch_alarm_demo
@@ -25,6 +25,7 @@ def main():
         settings = Settings.load(args.config)
         run(settings, args)
     except KeyboardInterrupt:
+        logging.info("Stopped by Ctrl+C")
         return 0
     except (ValueError, TypeError, OSError, RuntimeError) as error:
         logging.error("%s", error)
@@ -38,11 +39,13 @@ def run(settings, args):
         resources.callback(store.close)
         switchbot = DeviceWorker("Send", SwitchBot(settings.output), store, settings.output.dry_run).start()
         resources.callback(switchbot.close)
-        alarm = DeviceWorker("ExternalAlarmRTC", SerialAlarm(settings.output), store, settings.output.dry_run).start()
+        alarm = DeviceWorker("ExternalAlarmRTC", AlarmOutput(settings.output), store, settings.output.dry_run).start()
         resources.callback(alarm.close)
-        resources.enter_context(ingest_server(settings, store, os.environ.get("WATCHRTM_TOKEN", "")))
+        # ExternalAlarmRTC can switch to the Watch at run time, so ask its current route.
+        watch_alarm = lambda: alarm.handler.route.target == "watch"
+        resources.enter_context(ingest_server(settings, store, os.environ.get("WATCHRTM_TOKEN", ""), watch_alarm))
         demo = None
-        if settings.output.watch_alarm and not settings.output.dry_run:
+        if not settings.output.dry_run:
             demo = lambda: alarm.submit(watch_alarm_demo(settings.rules))
         resources.enter_context(dashboard_server(settings, store, alarm_demo=demo))
         manager = resources.enter_context(running_manager(args.rtm_config))

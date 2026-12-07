@@ -1,0 +1,5 @@
+{
+  "listen": "0.0.0.0",
+  "database": "data/board-alarm.sqlite3",
+  "output": {"dry_run": false, "alarm_target": "board_ble", "alarm_ble_address": ""}
+}

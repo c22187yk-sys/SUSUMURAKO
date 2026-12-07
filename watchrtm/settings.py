@@ -38,6 +38,10 @@ class Rules:
             raise ValueError("invalid rule duration")
 
 
+ALARM_TARGETS = ("board_ble", "serial", "watch")
+MAC_ADDRESS = r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}"
+
+
 @dataclass(frozen=True)
 class Output:
     dry_run: bool = True
@@ -49,6 +53,8 @@ class Output:
     serial_baud: int = 9600
     curtain_ble_address: str = ""
     watch_alarm: bool = False
+    alarm_ble_address: str = ""
+    alarm_target: str = ""  # empty: watch, board_ble or serial, from the settings above
 
     def __post_init__(self):
         if type(self.watch_alarm) is not bool:
@@ -57,8 +63,28 @@ class Output:
             raise ValueError("require 1 <= dim_percent < bright_percent <= 100")
         if self.serial_baud <= 0:
             raise ValueError("invalid serial baud rate")
-        if self.curtain_ble_address and not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", self.curtain_ble_address):
-            raise ValueError("curtain_ble_address must be a full Bluetooth MAC address, e.g. AA:BB:CC:DD:EE:FF")
+        for name in ("curtain_ble_address", "alarm_ble_address"):
+            value = getattr(self, name)
+            if value and not re.fullmatch(MAC_ADDRESS, value):
+                raise ValueError(f"{name} must be a full Bluetooth MAC address, e.g. AA:BB:CC:DD:EE:FF")
+        if self.alarm_target not in ("", *ALARM_TARGETS):
+            raise ValueError(f"alarm_target must be one of {', '.join(ALARM_TARGETS)}")
+
+
+@dataclass(frozen=True)
+class AlarmRoute:
+    """Where ExternalAlarmRTC sends its alarms; also its RTC configuration parameters."""
+
+    target: str
+    ble_address: str = ""
+    serial_port: str = ""
+
+    @classmethod
+    def from_settings(cls, output):
+        target = output.alarm_target or (
+            "watch" if output.watch_alarm else
+            "serial" if output.serial_port and not output.alarm_ble_address else "board_ble")
+        return cls(target, output.alarm_ble_address, output.serial_port)
 
 
 @dataclass(frozen=True)

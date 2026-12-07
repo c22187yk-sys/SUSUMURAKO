@@ -30,7 +30,9 @@
     "bright_percent": 75,
     "dim_percent": 20,
     "serial_port": "",
-    "serial_baud": 9600
+    "serial_baud": 9600,
+    "alarm_ble_address": "",
+    "alarm_target": ""
   },
   "sleep_goal_hours": 8
 }

@@ -8,6 +8,7 @@ import RTC
 
 from .ports import MOTION_PORTS, MotionJoiner, from_time, split, to_time
 from .rules import Analyzer
+from .settings import ALARM_TARGETS, AlarmRoute
 
 
 LOG = logging.getLogger(__name__)
@@ -184,8 +185,65 @@ class Send(DeviceOutputRTC):
         return {"target": "light", "action": "brightness", "value": brightness}
 
 
+def configuration_text(_current, value):
+    """Accept any text, empty included (OpenRTM's default conversion rejects empty strings)."""
+    return True, value.strip()
+
+
 class ExternalAlarmRTC(DeviceOutputRTC):
+    """Ring the alarm chosen by the configuration parameters, which RTSystemEditor can change.
+
+    alarm_target: board_ble (main board over Bluetooth LE), serial (Arduino Nano over SPP,
+    or the main board over USB) or watch (Apple Watch notification).
+    """
+
     inputs = {"alarmCommand": (boolean, alarm_command)}
+    PARAMETERS = {"alarm_target": "target", "alarm_ble_address": "ble_address", "serial_port": "serial_port"}
+
+    @staticmethod
+    def configuration_profile(worker):
+        """Default configuration set from the JSON settings, with RTSystemEditor widgets."""
+        route = worker.handler.route
+        properties = {f"conf.default.{name}": getattr(route, field) for name, field in ExternalAlarmRTC.PARAMETERS.items()}
+        properties.update({
+            "conf.__widget__.alarm_target": "radio",
+            "conf.__constraints__.alarm_target": f"({','.join(ALARM_TARGETS)})",
+            "conf.__widget__.alarm_ble_address": "text",
+            "conf.__widget__.serial_port": "text",
+        })
+        return properties
+
+    def onInitialize(self):
+        route = self.worker.handler.route
+        self.parameters = {name: [getattr(route, field)] for name, field in self.PARAMETERS.items()}
+        for name, variable in self.parameters.items():
+            # bindParameter ignores an empty default, so pass a blank that configuration_text strips.
+            self.bindParameter(name, variable, variable[0] or " ", configuration_text)
+        self.configured = route
+        return super().onInitialize()
+
+    def onActivated(self, _ec_id):
+        self.apply_configuration()
+        return RTC.RTC_OK
+
+    def onExecute(self, ec_id):
+        # RTSystemEditor only marks the active set as changed; apply it while the RTC runs.
+        self.getConfigService().update()
+        self.apply_configuration()
+        return super().onExecute(ec_id)
+
+    def apply_configuration(self):
+        route = AlarmRoute(**{field: self.parameters[name][0] for name, field in self.PARAMETERS.items()})
+        if route == self.configured:
+            return
+        self.configured = route
+        if route.target not in ALARM_TARGETS:
+            LOG.warning("ExternalAlarmRTC ignored alarm_target=%r; choose one of %s",
+                        route.target, ", ".join(ALARM_TARGETS))
+            return
+        self.worker.handler.route = route
+        LOG.info("ExternalAlarmRTC alarm_target=%s alarm_ble_address=%s serial_port=%s",
+                 route.target, route.ble_address or "-", route.serial_port or "-")
 
 
 @contextmanager
@@ -208,11 +266,13 @@ def running_manager(rtm_config):
 
 def register(manager, component, *dependencies):
     name = component.__name__
+    configuration = component.configuration_profile(*dependencies) if hasattr(component, "configuration_profile") else {}
     profile = OpenRTM_aist.Properties(defaults_str=[
         "implementation_id", name, "type_name", name,
         "description", f"SI2026 {name}", "version", "1.0.0", "vendor", "WatchRTM",
         "category", "Wearable", "activity_type", "PERIODIC", "kind", "DataFlowComponent",
-        "max_instance", "1", "language", "Python", "lang_type", "SCRIPT", "",
+        "max_instance", "1", "language", "Python", "lang_type", "SCRIPT",
+        *[item for pair in configuration.items() for item in pair], "",
     ])
     manager.registerFactory(profile, lambda mgr: component(mgr, *dependencies), OpenRTM_aist.Delete)
     rtc = manager.createComponent(name)
