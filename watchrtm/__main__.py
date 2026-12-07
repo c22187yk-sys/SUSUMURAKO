@@ -25,6 +25,7 @@ def main():
         settings = Settings.load(args.config)
         run(settings, args)
     except KeyboardInterrupt:
+        logging.info("Stopped by Ctrl+C")
         return 0
     except (ValueError, TypeError, OSError, RuntimeError) as error:
         logging.error("%s", error)
