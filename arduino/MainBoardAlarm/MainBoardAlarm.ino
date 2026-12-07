@@ -23,23 +23,21 @@ constexpr unsigned long ringDuration = 3000;
 
 // BZ1 frequency response (3.00 Vp-p square wave, 10 cm), read from its datasheet plot:
 // the loudest band is a narrow peak of about 87 dB near 6.9 kHz, the next is about 82 dB
-// near 4.8 kHz. The peak position varies from part to part, so the tone sweeps slowly
-// across 6.5-7.3 kHz and passes through this buzzer's own peak on every sweep.
-// tone() drives a 50% square wave, the waveform the plot was measured with.
-constexpr unsigned int sweepLow = 6500;
-constexpr unsigned int sweepHigh = 7300;
-constexpr unsigned int sweepStep = 20;     // Hz
-constexpr unsigned long stepInterval = 4;  // ms; one 6.5 -> 7.3 -> 6.5 kHz round trip takes 320 ms
+// near 4.8 kHz. A sweep across the 6.9 kHz peak sounded too harsh in testing, so the
+// alarm beeps a steady 4.8 kHz tone on and off. tone() drives a 50% square wave, the
+// waveform the plot was measured with.
+constexpr unsigned int beepFrequency = 4800;  // Hz
+constexpr unsigned long beepOn = 150;         // ms
+constexpr unsigned long beepOff = 150;        // ms
 
 char line[43];  // "ALARM " plus a 36-byte UUID and NUL.
 char lastId[37] = "";
 byte length = 0;
 bool overflow = false;
 bool ringing = false;
-bool rising = true;
-unsigned int frequency = sweepLow;
+bool sounding = false;
 unsigned long started = 0;
-unsigned long lastStep = 0;
+unsigned long lastToggle = 0;
 
 bool validId(const char *id) {
   for (byte i = 0; i < 36; ++i) {
@@ -55,11 +53,10 @@ bool validId(const char *id) {
 
 void startRinging() {
   started = millis();
-  lastStep = started;
-  frequency = sweepLow;
-  rising = true;
+  lastToggle = started;
   ringing = true;
-  tone(buzzer, frequency);
+  sounding = true;
+  tone(buzzer, beepFrequency);
 }
 
 void handleLine() {
@@ -81,18 +78,14 @@ void updateTone() {
   if (now - started >= ringDuration) {
     noTone(buzzer);
     ringing = false;
+    sounding = false;
     return;
   }
-  if (now - lastStep < stepInterval) return;
-  lastStep = now;
-  if (rising) {
-    frequency += sweepStep;
-    if (frequency >= sweepHigh) rising = false;
-  } else {
-    frequency -= sweepStep;
-    if (frequency <= sweepLow) rising = true;
-  }
-  tone(buzzer, frequency);
+  if (now - lastToggle < (sounding ? beepOn : beepOff)) return;
+  lastToggle = now;
+  sounding = !sounding;
+  if (sounding) tone(buzzer, beepFrequency);
+  else noTone(buzzer);
 }
 
 void setup() {
