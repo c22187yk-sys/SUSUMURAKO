@@ -13,7 +13,7 @@ from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
 from scripts.demo import motion, push, run, sample
-from watchrtm.devices import DeviceWorker, SerialAlarm
+from watchrtm.devices import AlarmOutput, DeviceWorker
 from watchrtm.network import dashboard_server, ingest_server
 from watchrtm.rtc import build
 from watchrtm.rules import watch_alarm_demo
@@ -39,7 +39,7 @@ class RealRTMTest(unittest.TestCase):
             secret = "integration-test-local-token"
             stack.enter_context(ingest_server(settings, store, secret))
             workers = [DeviceWorker("Send", None, store, True).start(),
-                       DeviceWorker("ExternalAlarmRTC", SerialAlarm(settings.output), store, False).start()]
+                       DeviceWorker("ExternalAlarmRTC", AlarmOutput(settings.output), store, False).start()]
             stack.enter_context(dashboard_server(settings, store,
                                                 lambda: workers[1].submit(watch_alarm_demo(settings.rules))))
             for worker in workers:
@@ -114,6 +114,28 @@ class RealRTMTest(unittest.TestCase):
                 tested = json.load(response)
             self.assertEqual(tested["latest"]["heart"]["id"], data["latest"]["heart"]["id"])
             self.assertEqual(sum(row["status"] == "watch_scheduled" for row in tested["actions"]), 2)
+
+            # Switch the destination the way RTSystemEditor does: edit the set, then activate it.
+            admin = manager.getComponent("ExternalAlarmRTC0").getConfigService()
+            self.assertEqual(admin.getConfigurationSet("default").getProperty("alarm_target"), "watch")
+            values = OpenRTM_aist.Properties(key="default")
+            values.setProperty("alarm_target", "board_ble")
+            self.assertTrue(admin.setConfigurationSetValues(values))
+            self.assertTrue(admin.activateConfigurationSet("default"))
+            for _ in range(50):
+                if workers[1].handler.route.target == "board_ble":
+                    break
+                time.sleep(.02)
+            self.assertEqual(workers[1].handler.route.target, "board_ble")
+            with urlopen(Request(endpoint, method="POST", headers={"Origin": origin}), timeout=2) as response:
+                self.assertEqual(response.status, 202)
+            for _ in range(40):
+                with urlopen(api, timeout=2) as response:
+                    switched = json.load(response)["actions"][0]
+                if switched["status"] != "watch_scheduled":
+                    break
+                time.sleep(.05)
+            self.assertEqual((switched["status"], switched["detail"]), ("skipped", "alarm_ble_address is unset"))
 
 
 if __name__ == "__main__":

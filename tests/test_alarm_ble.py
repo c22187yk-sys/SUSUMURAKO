@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 from watchrtm.alarm_ble import ALARM_UUID
-from watchrtm.devices import SerialAlarm
-from watchrtm.settings import Output
+from watchrtm.devices import AlarmOutput
+from watchrtm.settings import AlarmRoute, Output
 
 
 ADDRESS = "AA:BB:CC:DD:EE:01"
@@ -25,7 +25,7 @@ class BoardAlarmBluetoothTest(unittest.TestCase):
         bleak = SimpleNamespace(BleakClient=lambda *args, **kwargs: self.client,
                                 BleakScanner=SimpleNamespace(find_device_by_address=self.find))
         self.enterContext(patch.dict(sys.modules, {"bleak": bleak}))
-        self.alarm = SerialAlarm(Output(dry_run=False, alarm_ble_address=ADDRESS.lower()))
+        self.alarm = AlarmOutput(Output(dry_run=False, alarm_ble_address=ADDRESS.lower()))
 
     def get_characteristic(self, uuid):
         return self.characteristic if uuid == ALARM_UUID else None
@@ -58,12 +58,30 @@ class BoardAlarmBluetoothTest(unittest.TestCase):
         self.client.write_gatt_char.assert_not_awaited()
 
     def test_watch_alarm_takes_precedence(self):
-        alarm = SerialAlarm(Output(dry_run=False, watch_alarm=True, alarm_ble_address=ADDRESS))
+        alarm = AlarmOutput(Output(dry_run=False, watch_alarm=True, alarm_ble_address=ADDRESS))
         self.assertEqual(alarm({"id": ALARM_ID, "t": time.time()})[0], "watch_pending")
 
-    def test_bluetooth_and_serial_together_are_rejected(self):
+    def test_route_switch_applies_to_the_next_alarm(self):
+        self.alarm.route = AlarmRoute("watch", ADDRESS)
+        self.assertEqual(self.ring()[0], "watch_pending")
+        self.alarm.route = AlarmRoute("board_ble", "not-an-address")
         with self.assertRaises(ValueError):
-            Output(alarm_ble_address=ADDRESS, serial_port="COM5")
+            self.ring()
+        self.client.write_gatt_char.assert_not_awaited()
+
+
+class AlarmRouteTest(unittest.TestCase):
+    def test_initial_target_follows_the_json_settings(self):
+        cases = [(Output(), "board_ble"), (Output(serial_port="COM5"), "serial"),
+                 (Output(serial_port="COM5", alarm_ble_address=ADDRESS), "board_ble"),
+                 (Output(watch_alarm=True, alarm_ble_address=ADDRESS), "watch"),
+                 (Output(alarm_target="serial", alarm_ble_address=ADDRESS), "serial")]
+        for output, target in cases:
+            self.assertEqual(AlarmRoute.from_settings(output).target, target)
+
+    def test_unknown_target_is_rejected(self):
+        with self.assertRaises(ValueError):
+            Output(alarm_target="speaker")
 
 
 if __name__ == "__main__":

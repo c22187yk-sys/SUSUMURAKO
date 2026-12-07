@@ -2,8 +2,11 @@
 
 from argparse import ArgumentParser
 import asyncio
+import re
 import time
 from uuid import UUID
+
+from .settings import MAC_ADDRESS
 
 
 # Must match arduino/MainBoardAlarm/MainBoardAlarm.ino.
@@ -13,6 +16,8 @@ ALARM_UUID = "f2239beb-6ff4-4056-9f1e-09713e2e782b"
 
 class BoardAlarmBLE:
     def __init__(self, address):
+        if not re.fullmatch(MAC_ADDRESS, address):
+            raise ValueError(f"alarm_ble_address must be a full Bluetooth MAC address, not {address!r}")
         self.address = address.upper()
 
     def ring(self, identifier, expires_at):

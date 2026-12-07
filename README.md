@@ -36,7 +36,7 @@ WatchアプリはCore MotionとHealthKitで計測し、WatchConnectivityでiPhon
 | `WatchDataInputRTC` | WebSocket経由で取り込んだ計測値を記録し、加速度・方位・心拍数・睡眠を個別の出力ポートに渡す |
 | `WatchDataAnalyzerRTC` | 50 Hzの周期実行で新規サンプルを評価し、横振り・上下振りの方向と心拍低下の検出結果を出力する |
 | `Send` | ジェスチャーの検出結果をSwitchBotの開閉・調光に割り当てる。Curtain 3のBLE制御はHub不要 |
-| `ExternalAlarmRTC` | メイン基板へBluetooth LEで、またはArduino NanoへBluetooth SPPで鳴動を指示するか、iPhone経由でWatchの通知を要求する |
+| `ExternalAlarmRTC` | 鳴らす先をRTSystemEditorのコンフィギュレーションで切り替え、メイン基板へBluetooth LEで、Arduino NanoへBluetooth SPPで鳴動を指示するか、iPhone経由でWatchの通知を要求する |
 
 [RTCごとの役割と入出力ポート](docs/setup.md#rtcのデータポート) · [RTC実装](watchrtm/rtc.py)
 

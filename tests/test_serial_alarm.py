@@ -3,7 +3,7 @@ import types
 import unittest
 from unittest import mock
 
-from watchrtm.devices import SerialAlarm
+from watchrtm.devices import AlarmOutput
 from watchrtm.settings import Output
 
 
@@ -52,9 +52,9 @@ class SerialAlarmTest(unittest.TestCase):
         FakeSerial.instances.clear()
 
     def ring(self, ignored_requests=0):
-        alarm = SerialAlarm(Output(dry_run=False, serial_port="COM9"))
+        alarm = AlarmOutput(Output(dry_run=False, serial_port="COM9"))
         with mock.patch.dict(sys.modules, serial=fake_serial_module(ignored_requests)), \
-                mock.patch.object(SerialAlarm, "RESEND_S", 0.01):
+                mock.patch.object(AlarmOutput, "RESEND_S", 0.01):
             return alarm(self.command)
 
     def test_opens_with_dtr_and_rts_released(self):
@@ -69,7 +69,7 @@ class SerialAlarmTest(unittest.TestCase):
         self.assertEqual(len(FakeSerial.instances[0].requests), 3)
 
     def test_unset_port_is_skipped(self):
-        self.assertEqual(SerialAlarm(Output(dry_run=False))(self.command)[0], "skipped")
+        self.assertEqual(AlarmOutput(Output(dry_run=False, alarm_target="serial"))(self.command)[0], "skipped")
 
 
 if __name__ == "__main__":

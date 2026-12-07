@@ -135,7 +135,7 @@ PCとiPhoneを同じWi-Fiに接続します。PCのLAN側IPv4アドレスは `ip
 
 アラームのBLEサービスは暗号化やペアリングを使わないため、近くのBLE機器からも鳴らせます。展示・机上検証での利用を前提にしています。
 
-**有線（USB）で使う場合**: 同じスケッチはUSBの `ALARM <uuid>` / `OK <uuid>` 行プロトコルにも応答します。J28をPCにつないだまま、デバイスマネージャーの「ポート（COMとLPT）」か `python -m serial.tools.list_ports -v` で `VID:PID=303A:1001` のポートを探し、`output.alarm_ble_address` を空にして `output.serial_port` にそのポート名（例 `COM5`）を入れます。2つは同時に設定できません。PCは `OK` が届くまで0.5秒ごとに同じ行を送り直し（最大2秒）、基板は同じIDでは1回だけ鳴らします。ESP32-S3のUSBポートはRTSとDTRの組み合わせでリセットやダウンロードモードに入ることがあるため、PCはDTR・RTSを下げたままポートを開きます。Arduino IDEのシリアルモニターはポートを占有するので閉じておきます。
+**有線（USB）で使う場合**: 同じスケッチはUSBの `ALARM <uuid>` / `OK <uuid>` 行プロトコルにも応答します。J28をPCにつないだまま、デバイスマネージャーの「ポート（COMとLPT）」か `python -m serial.tools.list_ports -v` で `VID:PID=303A:1001` のポートを探し、`output.serial_port` にそのポート名（例 `COM5`）を入れ、`output.alarm_target` を `serial` にします（RTSystemEditorで切り替える方法は [アラーム出力RTC](#アラーム出力rtcexternalalarmrtc) を参照）。PCは `OK` が届くまで0.5秒ごとに同じ行を送り直し（最大2秒）、基板は同じIDでは1回だけ鳴らします。ESP32-S3のUSBポートはRTSとDTRの組み合わせでリセットやダウンロードモードに入ることがあるため、PCはDTR・RTSを下げたままポートを開きます。Arduino IDEのシリアルモニターはポートを占有するので閉じておきます。
 
 ### カーテン3をHubなしで動かす（Windows Bluetooth）
 
@@ -236,11 +236,21 @@ WebSocket受信サーバーと共有する `Store` から新着サンプルを�
 
 ##### アラーム出力RTC（ExternalAlarmRTC）
 
-心拍低下の検出結果を受け取り、Bluetooth LEでメイン基板（ESP32-S3）に、またはBluetooth SPPでArduino Nanoに鳴動を指示します。Apple Watch通知を使う設定では、iPhoneが取得する通知待ちの記録を作ります。RTCの出力ポートはありません。
+心拍低下の検出結果を受け取り、コンフィギュレーション `alarm_target` で選んだ先に鳴動を指示します。Bluetooth LEでメイン基板（ESP32-S3）を、USBまたはBluetooth SPPでアラーム基板（メイン基板・Arduino Nano）を鳴らすか、iPhoneが取得する通知待ちの記録を作ってApple Watchに通知します。RTCの出力ポートはありません。
 
 | 入力ポート | 型 | 機器への割り当て |
 | --- | --- | --- |
 | `alarmCommand` | `RTC::TimedBoolean` | `true` で鳴動または通知を要求 |
+
+| コンフィギュレーション | 値 | 内容 |
+| --- | --- | --- |
+| `alarm_target` | `board_ble` / `serial` / `watch` | 鳴らす先。`board_ble` はメイン基板（Bluetooth LE）、`serial` はCOMポート経由のアラーム基板（Arduino NanoのSPP、またはメイン基板のUSB）、`watch` はApple Watchの通知 |
+| `alarm_ble_address` | `AA:BB:CC:DD:EE:FF` 形式 | `board_ble` で使うメイン基板のBLEアドレス |
+| `serial_port` | `COM5` など | `serial` で使うCOMポート |
+
+起動時の値は `--config` で指定したJSONの `output` から作ります。`output.alarm_target` を書けばその値、書かなければ `watch_alarm: true` なら `watch`、`serial_port` だけを設定していれば `serial`、それ以外は `board_ble` です。
+
+**RTSystemEditorで切り替える**: `ExternalAlarmRTC0` を選び、Configuration Viewの `default` セットで `alarm_target` のラジオボタンやアドレス・ポートを変更して **Apply** を押します。活性化中は次の実行周期（20 ms）から、非活性なら活性化したときから新しい値で鳴らします。切り替えはホストの端末に `ExternalAlarmRTC alarm_target=...` と表示され、次の鳴動から有効です。この値はJSONには書き戻されないため、ホストを再起動するとJSONの値に戻ります。`output.dry_run: true` の模擬出力モードでは、どの先を選んでも「模擬出力」として記録します。一括起動のホストでは、`watch` に切り替えるとiPhoneへの通知中継もその場で有効になります。入力RTCを別のプロセスで起動している場合は、入力側のJSONにも `output.watch_alarm: true` を設定してください。
 
 このコマンドは `ExternalAlarmRTC0` を模擬出力モードで起動します。
 
